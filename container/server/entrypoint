@@ -66,6 +66,23 @@ PY
 esac
 
 if [[ "$moon_mode" == run ]]; then
+    if [[ -f /data/control/resource-fault ]]; then
+        echo "Resource guard is latched; inspect capacity/logs and clear /data/control/resource-fault before restart." >&2
+        exit 74
+    fi
+    if [[ -n "${MOON_SERVER_PASSWORD_FILE:-}" ]]; then
+        if [[ -n "${MOON_SERVER_PASSWORD:-}" ]]; then echo "Specify password or password file, not both." >&2; exit 2; fi
+        MOON_SERVER_PASSWORD="$(python3 - "$MOON_SERVER_PASSWORD_FILE" <<'PY'
+from pathlib import Path
+import sys
+p=Path(sys.argv[1])
+if p.is_symlink() or not p.is_file() or p.stat().st_size > 129:
+    raise SystemExit("Invalid password file")
+print(p.read_text(encoding="ascii").rstrip("\n"), end="")
+PY
+)"
+        export MOON_SERVER_PASSWORD
+    fi
     python3 - <<'PY'
 import os
 import re
@@ -196,6 +213,7 @@ moon_cleanup() {
     trap '' TERM INT
     if moon_game_running; then moon_stop_game || true; fi
     wineserver -k 2>/dev/null || true
+    timeout 10 wineserver -w 2>/dev/null || true
     if [[ "$moon_mode" == run ]]; then
         moon_backup_saved_world || moon_result=74
         if [[ "$moon_game_started" == 1 ]]; then
@@ -229,7 +247,6 @@ from pathlib import Path
 import os
 
 Path("/data/control/command").unlink(missing_ok=True)
-Path("/data/control/resource-fault").unlink(missing_ok=True)
 native_log = Path("/data/logs/moon-host.log")
 if native_log.is_file():
     os.replace(native_log, native_log.with_name("moon-host.previous.log"))

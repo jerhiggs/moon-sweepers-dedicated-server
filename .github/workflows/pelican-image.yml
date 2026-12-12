@@ -14,6 +14,8 @@ permissions:
 
 jobs:
   image:
+    # Fork candidates must not publish adapter binaries without a license grant.
+    if: github.repository == 'hexonMD/moon-sweepers-dedicated-server'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

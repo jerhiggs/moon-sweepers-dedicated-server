@@ -1,8 +1,8 @@
 import io,os,runpy,struct,unittest
 from pathlib import Path
 from unittest.mock import patch
-m=runpy.run_path('/src/repo/container/server/server-import')
-root=Path('/import/game')
+m=runpy.run_path(str(Path(__file__).with_name('server-import')))
+root=Path(os.environ.get('MOON_TEST_GAME','/import/game'))
 sha='f76bd4f373cce1a0cbfd9776aec62c4cc3f81db83aa64f4f889023c014744e59'
 optin={'MOON_EXPERIMENTAL_BUILD':'27085255','MOON_DEDICATED':'1','MOON_CONNECT':''}
 class ExperimentalImportTests(unittest.TestCase):

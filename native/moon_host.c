@@ -47,6 +47,7 @@ typedef struct {
  uint32_t (__cdecl *method_get_param_count)(const Method *);
  const void *(__cdecl *method_get_param)(const Method *,uint32_t);
  const void *(__cdecl *method_get_return_type)(const Method *);
+ uint32_t (__cdecl *method_get_flags)(const Method *,uint32_t *);
  char *(__cdecl *type_get_name)(const void *);
  void (__cdecl *free)(void *);
  void *(__cdecl *thread_current)(void);
@@ -175,13 +176,21 @@ static bool resolve_api(void) {
  API(string_length);API(string_chars);API(format_exception);API(thread_current);API(thread_attach);API(thread_detach);
  API(gchandle_new);API(gchandle_get_target);API(gchandle_free);API(array_length);
  API(format_stack_trace);API(class_get_methods);API(method_get_name);API(method_get_param_count);
- API(method_get_param);API(method_get_return_type);API(type_get_name);API(free);
+ API(method_get_param);API(method_get_return_type);API(method_get_flags);API(type_get_name);API(free);
 #undef API
  return true;
 }
 static void *klass(const char *name) {return api.class_from_name(game_image,"MoonCleaners",name);}
 static const Method *method(const char *type,const char *name,int argc) {
  void *k=klass(type);return k?api.class_get_method_from_name(k,name,argc):NULL;
+}
+static bool save_signature(const Method *m) {
+ if(!m||api.method_get_param_count(m)!=1)return false;
+ uint32_t impl=0;if(api.method_get_flags(m,&impl)&0x10)return false;
+ char *param=api.type_get_name(api.method_get_param(m,0));
+ char *ret=api.type_get_name(api.method_get_return_type(m));
+ bool ok=param&&ret&&strcmp(param,"System.Boolean")==0&&strcmp(ret,"System.Threading.Tasks.Task")==0;
+ api.free(param);api.free(ret);return ok;
 }
 static void *method_code(const Method *m) {
  if(!m)return NULL;
@@ -334,6 +343,7 @@ static bool install_game_hooks(void) {
  METHOD(set_slot,"MoonSaveSlots","set_Active",1);METHOD(create,"MoonSteamLobby","Create",2);METHOD(set_ready,"MoonSteamLobby","SetReady",1);METHOD(start_shift,"MoonSteamLobby","StartShift",0);
  METHOD(load,"MoonSession","Load",1);METHOD(dismiss,"MoonNewHire","Dismiss",0);METHOD(crew_instance,"MoonCrewSession","get_Instance",0);
  METHOD(save_progress,"MoonWorld","SaveProgress",1);METHOD(quit_game,"MoonSession","QuitGame",0);
+ if(!save_signature(methods.save_progress)){error("Incompatible SaveProgress signature; no save invocation allowed");InterlockedExchange(&install_failed,1);InterlockedExchange(&installing,0);return false;}
  /* Optional private ABI diagnostics; no addresses/logs are published. */
  char diagnostics[8];env_text("MOON_DIAGNOSTICS",diagnostics,sizeof(diagnostics));
  if(strcmp(diagnostics,"1")==0){

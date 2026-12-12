@@ -1,0 +1,64 @@
+name: Source and candidate checks
+on:
+  push:
+    branches: [feat/moonsweepers-1.0.7]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: candidate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows-powershell-filesystem:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Windows PowerShell and real COM shortcut fixtures
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory native/out -Force | Out-Null
+          [IO.File]::WriteAllText((Join-Path $pwd 'native/out/version.dll'),'INERT FILESYSTEM FIXTURE - NOT A BINARY')
+          ./tests/client_transaction_test.ps1
+          ./tests/client_installer_test.ps1
+          ./tests/client_launcher_test.ps1
+  source-native-client:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python policy tests and shell syntax
+        run: |
+          python3 -m unittest discover -s tests -p 'test_*.py' -v
+          bash -n container/server/entrypoint
+      - name: Build explicit server target (no game files)
+        run: docker build --target server -f Dockerfile.server -t moon-ci:${{ github.sha }} .
+      - name: Prepare candidate adapter for filesystem fixtures
+        run: |
+          mkdir -p native/out
+          id=$(docker create moon-ci:${{ github.sha }})
+          docker cp "$id:/opt/moon/mod/version.dll" native/out/version.dll
+          docker rm "$id"
+      - name: Reversible client and launcher fixtures (not real players)
+        shell: pwsh
+        run: |
+          ./tests/client_transaction_test.ps1
+          ./tests/client_installer_test.ps1
+          ./tests/client_launcher_test.ps1
+      - name: Native policy fixtures under Wine (no Steam or game sessions)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 wine64 wine
+          mkdir -p "$RUNNER_TEMP/minhook" "$RUNNER_TEMP/native-tests"
+          curl --fail --location --retry 3 https://github.com/TsudaKageyu/minhook/archive/c3fcafdc10146beb5919319d0683e44e3c30d537.tar.gz | tar -xz --strip-components=1 -C "$RUNNER_TEMP/minhook"
+          bash tests/build-native-tests.sh "$RUNNER_TEMP/minhook" "$RUNNER_TEMP/native-tests"
+          export WINEPREFIX="$RUNNER_TEMP/test-wine" WINEDEBUG=-all
+          cd "$RUNNER_TEMP/native-tests"
+          timeout 90 /usr/lib/wine/wine64 wineboot.exe -u
+          timeout 30 wineserver -w
+          timeout 90 /usr/lib/wine/wine64 build-test.exe
+          timeout 60 /usr/lib/wine/wine64 control-test.exe
+          timeout 60 /usr/lib/wine/wine64 save-signature-test.exe
+      # Deliberately no image push, binary artifact upload, or release step.
+      # Genuine owned-game persistence + two-player tests are separate manual gates.

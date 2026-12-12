@@ -1,11 +1,12 @@
 #include <assert.h>
+#include <windows.h>
 #include <stdio.h>
 #include <string.h>
 #include "build_identity.h"
 int main(void) {
  char hash[65];
  FILE *f=fopen("hash-fixture.bin","wb");assert(f);fputs("abc",f);fclose(f);
- assert(MoonBuild_HashFile(L"hash-fixture.bin",hash));
+ if(!MoonBuild_HashFile(L"hash-fixture.bin",hash)){printf("hash failed Win32 error=%lu\n",GetLastError());return 1;}
  assert(strcmp(hash,"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")==0);
  assert(!MoonBuild_HashFile(L"missing-fixture.bin",hash));
  assert(MoonBuild_Lookup("unknown")==NULL);

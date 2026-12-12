@@ -7,6 +7,7 @@ param(
     [string]$ShortcutPath=''
 )
 $ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot 'client-transaction.ps1')
 $gameDirectory=(Resolve-Path -LiteralPath $GamePath).Path
 $gameExe=Join-Path $gameDirectory 'MoonSweepers.exe'
 $proxy=Join-Path $gameDirectory 'version.dll'
@@ -14,10 +15,13 @@ $recordPath=Join-Path $gameDirectory 'moon-client-install.json'
 $artifact=Join-Path (Split-Path -Parent $PSScriptRoot) 'native\out\version.dll'
 $launcherSource=Join-Path $PSScriptRoot 'launch-client.ps1'
 $installedLauncher=Join-Path $gameDirectory 'moon-client-launch.ps1'
+$installedHelper=Join-Path $gameDirectory 'moon-client-transaction.ps1'
+$helperSource=Join-Path $PSScriptRoot 'client-transaction.ps1'
 if (-not (Test-Path -LiteralPath $gameExe -PathType Leaf)) { throw 'Select the folder containing MoonSweepers.exe.' }
 $record=$null
-if (Test-Path -LiteralPath $recordPath) { $record=Get-Content -LiteralPath $recordPath -Raw -Encoding UTF8 | ConvertFrom-Json }
-if ($Action -in @('Install','Uninstall') -and (Get-CimInstance Win32_Process -Filter "Name='MoonSweepers.exe'" | Where-Object { $_.ExecutablePath -eq $gameExe })) { throw 'Close Moon Sweepers before changing the client module.' }
+Assert-MoonRegular $gameDirectory
+$lockPath=Join-Path $gameDirectory '.moon-client.lock'
+Assert-MoonRegular $lockPath
 if ($ServerId -and ($ServerId -notmatch '^\d{17}$' -or (([UInt64]::Parse($ServerId) -shr 52) -band 15) -notin 3,4)) { throw 'ServerId must be the server SteamID shown by the server status command.' }
 function Get-RecordValue([string]$Name) {
     if ($record -and $record.PSObject.Properties[$Name]) { return $record.PSObject.Properties[$Name].Value }
@@ -39,6 +43,9 @@ function Install-Launcher {
         $existingHash=(Get-FileHash -LiteralPath $installedLauncher -Algorithm SHA256).Hash
         if ($existingHash -ne $sourceHash -and $existingHash -ne (Get-RecordValue 'launcher_sha256')) { throw 'moon-client-launch.ps1 already exists and was changed or belongs to another installation.' }
     }
+    if ((Test-Path -LiteralPath $installedHelper) -and (Get-MoonHash $installedHelper) -ne (Get-RecordValue 'helper_sha256')) { throw 'Installed client helper changed or belongs to another installation.' }
+    Copy-Item -LiteralPath $helperSource -Destination $installedHelper -Force
+    $record | Add-Member -NotePropertyName helper_sha256 -NotePropertyValue (Get-MoonHash $helperSource) -Force
     Copy-Item -LiteralPath $launcherSource -Destination $installedLauncher -Force
     $record | Add-Member -NotePropertyName launcher_sha256 -NotePropertyValue $sourceHash -Force
     Save-Record
@@ -68,50 +75,93 @@ function New-ClientShortcut {
     Save-Record
     Write-Output ('Created join shortcut: '+$ShortcutPath)
 }
-if ($Action -eq 'Uninstall') {
-    if (-not $record) { throw 'No client installation record exists; nothing was removed.' }
-    if (Test-Path -LiteralPath $proxy) {
-        if ((Get-FileHash -LiteralPath $proxy -Algorithm SHA256).Hash -ne $record.sha256) { throw 'version.dll changed since installation; inspect it manually.' }
-        Remove-Item -LiteralPath $proxy
-    }
-    $ownedShortcut=Get-RecordValue 'shortcut_path'
-    if ($ownedShortcut -and (Test-Path -LiteralPath $ownedShortcut)) {
-        if ((Get-FileHash -LiteralPath $ownedShortcut -Algorithm SHA256).Hash -eq (Get-RecordValue 'shortcut_sha256')) { Remove-Item -LiteralPath $ownedShortcut }
-        else { Write-Warning 'The desktop shortcut changed and was preserved.' }
-    }
-    if (Test-Path -LiteralPath $installedLauncher) {
-        if ((Get-FileHash -LiteralPath $installedLauncher -Algorithm SHA256).Hash -eq (Get-RecordValue 'launcher_sha256')) { Remove-Item -LiteralPath $installedLauncher }
-        else { Write-Warning 'The installed launcher changed and was preserved.' }
-    }
-    Remove-Item -LiteralPath $recordPath
-    Write-Output 'Client module removed. Your game saves and Steam settings were preserved.'
-    exit
-}
-# GameAssembly.dll SHA-256 of supported builds; keep in sync with container/server/server-import.
-$supported=@{'14F711A6A3B1B7CD803A03F85CC6C6201C5B546AB9B90329533F5CB8AE2E7F13'='1.0.5 (Steam build 26317497)';'106B28AA7DEEF1054639A5F48C2C3AE9623A309E0E49631D8B5DFA29A6D5B88F'='1.0.6 (Steam build 26682829)'}
-if (-not $supported.ContainsKey((Get-FileHash -LiteralPath (Join-Path $gameDirectory 'GameAssembly.dll') -Algorithm SHA256).Hash)) { throw ('This module supports Moon Sweepers '+(($supported.Values | Sort-Object) -join ', ')+'. The installed game differs.') }
-if ($Action -eq 'Install') {
-    if (-not (Test-Path -LiteralPath $artifact -PathType Leaf)) { throw 'The release is missing native/out/version.dll. Build it with native/Dockerfile.build.' }
-    $artifactHash=(Get-FileHash -LiteralPath $artifact -Algorithm SHA256).Hash
-    if (Test-Path -LiteralPath $proxy) {
-        $existingHash=(Get-FileHash -LiteralPath $proxy -Algorithm SHA256).Hash
-        if ($existingHash -ne $artifactHash -and (-not $record -or $record.sha256 -ne $existingHash)) { throw 'Another version.dll already exists. This installer will not overwrite another mod.' }
-    }
-    Copy-Item -LiteralPath $artifact -Destination $proxy -Force
-    if ($record) { $record.sha256=$artifactHash }
-    else { $record=[pscustomobject]@{schema=1;sha256=$artifactHash;server_id=''} }
-} elseif (-not $record -or -not (Test-Path -LiteralPath $proxy) -or (Get-FileHash -LiteralPath $proxy -Algorithm SHA256).Hash -ne $record.sha256) { throw 'Install the client module first, or restore its recorded version.dll.' }
-if ($ServerId) {
-    $record.server_id=$ServerId
-}
-Save-Record
-if ($Action -eq 'Shortcut' -or ($Action -eq 'Install' -and -not $NoDesktopShortcut -and $record.server_id)) { New-ClientShortcut }
-elseif ($Action -eq 'Install') { Install-Launcher }
-if ($Action -eq 'Install') { Write-Output 'Moon Sweepers dedicated client module installed.' }
-if ($Action -eq 'Launch' -or $Launch) {
-    if (-not (Test-Path -LiteralPath $launcherSource -PathType Leaf)) { throw 'The release is missing scripts/launch-client.ps1.' }
+if ($Action -eq 'Launch') {
+    if ($ServerId) {throw 'Update the target with -Action Shortcut first.'}
     & $launcherSource -GamePath $gameDirectory
-} elseif ($Action -eq 'Install') {
-    if (Get-RecordValue 'shortcut_path') { Write-Output 'Next time, double-click Join Moon Sweepers on your desktop or use -Action Launch.' }
-    else { Write-Output 'Use -Action Launch to join, or -Action Shortcut -ServerId YOUR_SERVER_ID to create a desktop shortcut.' }
+    return
 }
+$installLock=[IO.File]::Open($lockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+$recoveryPath=Join-Path $gameDirectory '.moon-client-recovery.json'
+function Complete-Restore($Directory,$Paths) {
+    @{directory=$Directory;paths=@($Paths)} | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $recoveryPath -Encoding UTF8
+    Restore-MoonTransaction $Directory $Paths
+    Remove-Item -LiteralPath $recoveryPath -Force
+}
+try {
+    Assert-MoonClosed
+    if (Test-Path -LiteralPath $recoveryPath) {
+        if ($Action -ne 'Uninstall') {throw 'Pending restore: use -Action Uninstall to resume. No launch or install is allowed.'}
+        $pending=Get-Content -LiteralPath $recoveryPath -Raw | ConvertFrom-Json
+        $base=[IO.Path]::GetFullPath((Join-Path $gameDirectory '.moon-client-backups'))+[IO.Path]::DirectorySeparatorChar
+        if (-not [IO.Path]::GetFullPath($pending.directory).StartsWith($base,[StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetFileName($pending.directory) -notmatch '^[a-f0-9]{32}$') {throw 'Invalid recovery directory.'}
+        foreach ($target in $pending.paths) {
+            if ($target -notin @($proxy,$recordPath,$installedLauncher,$installedHelper) -and [IO.Path]::GetExtension($target) -ne '.lnk') {throw 'Invalid recovery target.'}
+        }
+        Complete-Restore $pending.directory $pending.paths
+        $installLock.Dispose()
+        Write-Output 'Completed interrupted restore; backups retained.'
+        return
+    }
+    if (Test-Path -LiteralPath $recordPath) {$record=Get-Content -LiteralPath $recordPath -Raw -Encoding UTF8 | ConvertFrom-Json}
+} catch {$installLock.Dispose();throw}
+if ($Action -eq 'Uninstall') {
+    try {
+        if (-not $record -or (Get-RecordValue 'schema') -ne 2) { throw 'No reversible installation record. Upgrade with this installer first; no files were removed.' }
+        $backup=[string](Get-RecordValue 'rollback_directory')
+        Assert-MoonRegular (Join-Path $gameDirectory '.moon-client-backups')
+        $backupBase=[IO.Path]::GetFullPath((Join-Path $gameDirectory '.moon-client-backups'))+[IO.Path]::DirectorySeparatorChar
+        if (-not [IO.Path]::GetFullPath($backup).StartsWith($backupBase,[StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetFileName($backup) -notmatch '^[a-f0-9]{32}$') { throw 'Invalid rollback directory.' }
+        $targets=@($proxy,$recordPath,$installedLauncher,$installedHelper)
+        foreach ($pair in @(@($proxy,'sha256'),@($installedLauncher,'launcher_sha256'),@($installedHelper,'helper_sha256'))) {
+            if ((Test-Path -LiteralPath $pair[0]) -and (Get-MoonHash $pair[0]) -ne (Get-RecordValue $pair[1])) { throw ('Owned file changed; refusing restore: '+$pair[0]) }
+        }
+        $ownedShortcut=Get-RecordValue 'shortcut_path'
+        if ($ownedShortcut) {
+            if ([IO.Path]::GetExtension($ownedShortcut) -ne '.lnk') { throw 'Invalid recorded shortcut.' }
+            if ((Test-Path -LiteralPath $ownedShortcut) -and (Get-MoonHash $ownedShortcut) -ne (Get-RecordValue 'shortcut_sha256')) { throw 'Shortcut changed; refusing restore.' }
+            $targets+=$ownedShortcut
+        }
+        Complete-Restore $backup $targets
+        Write-Output 'Restored the exact prior installation (or original absence). Saves and Steam settings were untouched. Backups retained.'
+    } finally { $installLock.Dispose() }
+    return
+}
+$transaction=$null
+try {
+    # A copied directory is NOT a safe Steam launch route or a separate save.
+    $registered=Get-MoonSteamInstall
+    if (-not $gameDirectory.Equals($registered.game,[StringComparison]::OrdinalIgnoreCase)) { throw 'GamePath is not the registered Steam installation. Copied-client launching is not supported.' }
+    $supported=@{'14F711A6A3B1B7CD803A03F85CC6C6201C5B546AB9B90329533F5CB8AE2E7F13'='1.0.5';'106B28AA7DEEF1054639A5F48C2C3AE9623A309E0E49631D8B5DFA29A6D5B88F'='1.0.6';'F76BD4F373CCE1A0CBFD9776AEC62C4CC3F81DB83AA64F4F889023C014744E59'='1.0.7 candidate'}
+    if (-not $supported.ContainsKey((Get-FileHash -LiteralPath (Join-Path $gameDirectory 'GameAssembly.dll') -Algorithm SHA256).Hash)) { throw 'Unknown game hash; no files changed.' }
+    $makeShortcut=($Action -eq 'Shortcut' -or ($Action -eq 'Install' -and -not $NoDesktopShortcut -and ($ServerId -or (Get-RecordValue 'server_id'))))
+    if ($Action -eq 'Shortcut') {
+        if (-not $record -or -not (Get-RecordValue 'rollback_directory') -or -not (Get-RecordValue 'shortcut_path')) { throw 'Use -Action Install to create a new reversible shortcut installation first.' }
+        if ($ShortcutPath -and $ShortcutPath -ne (Get-RecordValue 'shortcut_path')) { throw 'Use -Action Install to change shortcut location.' }
+        $ShortcutPath=Get-RecordValue 'shortcut_path'
+    }
+    if ($makeShortcut -and -not $ShortcutPath) { $ShortcutPath=Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Join Moon Sweepers.lnk' }
+    $targets=@($proxy,$recordPath,$installedLauncher,$installedHelper)
+    if ($makeShortcut) { $ShortcutPath=[IO.Path]::GetFullPath($ShortcutPath);$targets+=$ShortcutPath }
+    if ($Action -eq 'Install') {
+        if (-not (Test-Path -LiteralPath $artifact -PathType Leaf)) { throw 'Missing native/out/version.dll.' }
+        $artifactHash=Get-MoonHash $artifact
+        $existingHash=Get-MoonHash $proxy
+        if ($existingHash -and $existingHash -ne $artifactHash -and $existingHash -ne (Get-RecordValue 'sha256')) { throw 'Foreign or changed version.dll; refusing overwrite.' }
+    } elseif (-not $record -or (Get-MoonHash $proxy) -ne (Get-RecordValue 'sha256')) { throw 'Client adapter changed or is absent.' }
+    $transaction=New-MoonTransaction $gameDirectory $targets
+    if ($Action -eq 'Install') {
+        Copy-Item -LiteralPath $artifact -Destination $proxy -Force
+        if (-not $record) { $record=[pscustomobject]@{schema=2;sha256=$artifactHash;server_id=''} }
+        $record | Add-Member -NotePropertyName schema -NotePropertyValue 2 -Force
+        $record.sha256=$artifactHash
+        $record | Add-Member -NotePropertyName rollback_directory -NotePropertyValue $transaction -Force
+    }
+    if ($ServerId) { $record.server_id=$ServerId }
+    Save-Record
+    if ($makeShortcut) { New-ClientShortcut } else { Install-Launcher }
+    Write-Output 'Reversible candidate installed/updated. No game was started. Use the join launcher only during the coordinated test window.'
+} catch {
+    if ($transaction) { Complete-Restore $transaction $targets }
+    throw
+} finally { $installLock.Dispose() }
+if ($Launch) { & $launcherSource -GamePath $gameDirectory }
