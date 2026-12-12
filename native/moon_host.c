@@ -322,6 +322,9 @@ static bool install_game_hooks(void) {
  if(installed)return true;
  if(install_failed)return false;
  if(InterlockedCompareExchange(&installing,1,0)!=0)return false;
+ /* Hash on the observed Unity invocation thread, not before arming the early
+    resolver hook: hashing on the loader worker races Unity startup. */
+ if(!MoonBuild_Initialize()){error("Unknown GameAssembly SHA256; refusing hooks");InterlockedExchange(&install_failed,1);InterlockedExchange(&installing,0);transition("unsupported-build");write_state((State){0});return false;}
  size_t count=0;const void **assemblies=api.domain_get_assemblies(api.domain_get(),&count);
  for(size_t i=0;i<count;i++){const void *image=api.assembly_get_image(assemblies[i]);if(strcmp(api.image_get_name(image),"Assembly-CSharp.dll")==0){game_image=image;break;}}
  if(!game_image){InterlockedExchange(&installing,0);return false;}
@@ -422,7 +425,7 @@ static bool patch_unity_resolver(void) {
 static DWORD WINAPI host_worker(void *unused) {
  (void)unused;
  if(!configure()){transition("configuration-error");write_state((State){0});return 0;}
- if(!MoonBuild_Initialize()){error("Unknown GameAssembly SHA256; refusing hooks");transition("unsupported-build");write_state((State){0});return 0;}
+
  write_state((State){0});
  MH_STATUS mh=MH_Initialize();if(mh!=MH_OK&&mh!=MH_ERROR_ALREADY_INITIALIZED){error(MH_StatusToString(mh));return 0;}
  if(!patch_unity_resolver()){error("Unity IL2CPP resolver unavailable; refusing unsafe early VM access");transition("hook-error");write_state((State){0});return 0;}
