@@ -12,6 +12,7 @@
 #include "MinHook.h"
 #include "server_network.h"
 #include "client_password.h"
+#include "build_identity.h"
 
 /* Public Steamworks SDK 1.57 ABI, matching this game's redistributable.
    These are transport/API structures, not guessed IL2CPP object layouts. */
@@ -36,13 +37,13 @@ _Static_assert(sizeof(ConnectionInfo)==696&&offsetof(ConnectionInfo,reason)==180
 _Static_assert(sizeof(AuthenticationStatus)==260&&sizeof(RelayStatus)==272,"Steam status ABI");
 
 enum {MODE_OFF,MODE_SERVER,MODE_CLIENT};
-enum {CONTROL_CHANNEL=3,CONTROL_VERSION=2,MAX_PEERS=15,MAX_TICKET=2048,MAX_PASSWORD=128,CONTROL_MAGIC=0x5344534d};
+enum {CONTROL_CHANNEL=3,CONTROL_VERSION=3,MAX_PEERS=15,MAX_TICKET=2048,MAX_PASSWORD=128,CONTROL_MAGIC=0x5344534d};
 enum {AUTH_REQUEST=1,ROSTER=2,REJECT=3,PING=4,GOODBYE=5,WAIT_WORLD=6,PASSWORD_REJECTED=7};
 #pragma pack(push,1)
 typedef struct {uint32_t magic;uint16_t version,type;uint32_t bytes;} ControlHeader;
 typedef struct {uint64_t id;char name[64];} RosterEntry;
-typedef struct {uint64_t server;uint32_t count;RosterEntry entries[MAX_PEERS+1];} RosterPayload;
-typedef struct {uint32_t bytes;uint16_t password_length;char name[64];uint8_t password[MAX_PASSWORD],ticket[MAX_TICKET];} AuthPayload;
+typedef struct {char game_hash[64];uint64_t server;uint32_t count;RosterEntry entries[MAX_PEERS+1];} RosterPayload;
+typedef struct {uint32_t bytes;uint16_t password_length;char game_hash[64];char name[64];uint8_t password[MAX_PASSWORD],ticket[MAX_TICKET];} AuthPayload;
 #pragma pack(pop)
 
 typedef const void Method;
@@ -221,6 +222,16 @@ static bool password_matches(const AuthPayload *auth){
  for(unsigned i=0;i<MAX_PASSWORD;i++)difference|=(uint8_t)server_password[i]^auth->password[i];
  return server_password_valid&&difference==0;
 }
+/* Anonymous GameServer has no SteamFriends client interface. Persona display
+   is cosmetic; use authenticated roster names or the original owner ID. This
+   never changes ownership IDs, membership, tickets or license decisions. */
+static Object *__cdecl server_friend_name(uint64_t id,const Method *info) {
+ (void)info;Peer *p=peer(id,false);
+ if(p&&p->authenticated)return il.new_string(p->name);
+ if(id==server_id)return il.new_string(server_name);
+ char text[32];snprintf(text,sizeof(text),"%llu",(unsigned long long)id);
+ return il.new_string(text);
+}
 static bool member(uint64_t id){if(mode==MODE_SERVER){Peer *p=peer(id,false);return backend_ready&&(id==server_id||(p&&p->authenticated));}return client_connected&&(id==server_id||peer(id,false)!=NULL);}
 static void *klass(const char *name){return il.klass(game_image,"MoonCleaners",name);}
 static const Method *method(void *k,const char *name,int count){return k?il.method(k,name,count):NULL;}
@@ -267,9 +278,9 @@ static bool send_control(uint64_t to,uint16_t type,const void *payload,uint32_t 
 static void send_roster(uint64_t to){
  if(!backend_ready||!server_id)return;
  if(!world_ready){send_control(to,WAIT_WORLD,NULL,0);return;}
- RosterPayload roster={0};roster.server=server_id;roster.count=1;roster.entries[0].id=server_id;snprintf(roster.entries[0].name,64,"%s",server_name);
+ RosterPayload roster={0};memcpy(roster.game_hash,MoonBuild_Hash(),64);roster.server=server_id;roster.count=1;roster.entries[0].id=server_id;snprintf(roster.entries[0].name,64,"%s",server_name);
  for(unsigned i=0;i<MAX_PEERS;i++)if(peers[i].id&&peers[i].authenticated){RosterEntry *e=&roster.entries[roster.count++];e->id=peers[i].id;snprintf(e->name,64,"%s",peers[i].name);}
- send_control(to,ROSTER,&roster,12+roster.count*sizeof(RosterEntry));
+ send_control(to,ROSTER,&roster,offsetof(RosterPayload,entries)+roster.count*sizeof(RosterEntry));
 }
 static void broadcast_roster(void){if(mode!=MODE_SERVER||!backend_ready)return;publish_members();for(unsigned i=0;i<MAX_PEERS;i++)if(peers[i].id&&peers[i].authenticated)send_roster(peers[i].id);}
 static void drop_peer(Peer *p,const char *why){
@@ -295,6 +306,7 @@ static void consume_control(uint64_t from,const ControlHeader *header,const uint
    if(!allowed(from)||header->bytes<offsetof(AuthPayload,ticket)){send_control(from,REJECT,"Not allowed",11);return;}
    const AuthPayload *auth=(const AuthPayload *)payload;
    if(!auth->bytes||auth->bytes>MAX_TICKET||header->bytes!=offsetof(AuthPayload,ticket)+auth->bytes)return;
+   if(memcmp(auth->game_hash,MoonBuild_Hash(),64)!=0){send_control(from,REJECT,"Game build mismatch",19);return;}
    if(!password_matches(auth)){send_control(from,PASSWORD_REJECTED,NULL,0);return;}
    p=peer(from,true);if(!p){send_control(from,REJECT,"Server full",11);return;}p->heard=GetTickCount64();
    if(p->authenticated){send_roster(from);return;}
@@ -309,9 +321,10 @@ static void consume_control(uint64_t from,const ControlHeader *header,const uint
   if(header->type==PASSWORD_REJECTED&&header->bytes==0){MoonPassword_NotifyRejected();stop_client("network: incorrect server password","client-wrong-password");}
   else if(header->type==REJECT)stop_client("network: server rejected authentication/session","client-rejected");
   else if(header->type==WAIT_WORLD&&header->bytes==0){client_last_heard=GetTickCount64();phase("waiting-server-world");}
-  else if(header->type==ROSTER&&header->bytes>=12){
+  else if(header->type==ROSTER&&header->bytes>=offsetof(RosterPayload,entries)){
    const RosterPayload *r=(const RosterPayload *)payload;
-   if(r->server!=server_id||!r->count||r->count>MAX_PEERS+1||header->bytes!=12+r->count*sizeof(RosterEntry))return;
+   if(memcmp(r->game_hash,MoonBuild_Hash(),64)!=0){stop_client("network: server game build mismatch","client-build-mismatch");return;}
+   if(r->server!=server_id||!r->count||r->count>MAX_PEERS+1||header->bytes!=offsetof(RosterPayload,entries)+r->count*sizeof(RosterEntry))return;
    bool includes_self=false;for(uint32_t i=0;i<r->count;i++)if(r->entries[i].id==self_id)includes_self=true;
    if(!includes_self)return;
    client_last_heard=GetTickCount64();
@@ -390,7 +403,7 @@ static bool start_server(void){
  if(server_started)return true;
  ULONGLONG now=GetTickCount64();if(now<next_server_start)return false;next_server_start=now+5000;
  SetEnvironmentVariableA("SteamAppId","5335510");SetEnvironmentVariableA("SteamGameId","5335510");
- if(!sdk.gs_init(0,0,(uint16_t)game_port,(uint16_t)query_port,2,"1.0.5")){phase("server-init-failed");return false;}
+ if(!sdk.gs_init(0,0,(uint16_t)game_port,(uint16_t)query_port,2,MoonBuild_Version())){phase("server-init-failed");return false;}
  server_api=sdk.gs();messages_api=sdk.gs_messages();if(!server_api||!messages_api){sdk.shutdown();server_api=messages_api=NULL;phase("server-interface-failed");return false;}
  sdk.set_product(server_api,"5335510");sdk.set_description(server_api,"Moon Sweepers");sdk.set_mod(server_api,"Moon Sweepers");sdk.set_name(server_api,server_name);sdk.set_dedicated(server_api,true);sdk.set_advertise(server_api,false);sdk.set_capacity(server_api,16);
  sdk.dispatch_init();server_pipe=sdk.gs_pipe();if(*steam_token)sdk.logon_token(server_api,steam_token);else sdk.logon(server_api);sockets_api=sdk.gs_sockets();utils_api=sdk.utils();if(utils_api)sdk.init_relay(utils_api);
@@ -532,6 +545,7 @@ bool MoonNet_Install(const void *image,void (*log_line)(const char *)){
   void *network=il.klass(steam_image,"Steamworks","SteamNetworkingMessages");
   HOOK(network,"SendMessageToUser",5,net_send);HOOK(network,"ReceiveMessagesOnChannel",3,net_receive);HOOK(network,"AcceptSessionWithUser",1,net_accept);HOOK(network,"CloseSessionWithUser",1,net_close);HOOK(network,"CloseChannelWithUser",2,net_close_channel);HOOK(network,"GetSessionConnectionInfo",3,net_info);
   HOOK(il.klass(steam_image,"Steamworks","SteamUser"),"GetSteamID",0,server_steam_id);
+  HOOK(il.klass(steam_image,"Steamworks","SteamFriends"),"GetFriendPersonaName",1,server_friend_name);
   HOOK(game.lobby_class,"Avatar",1,no_avatar);
   if(!hook_method(klass("MoonSteam"),"OnDestroy",0,steam_destroy,(void **)&real_steam_destroy))ok=false;
  }else{
@@ -570,7 +584,7 @@ static void tick_client(void){
  if(ticket_failed){stop_client("network: Steam rejected the auth ticket","client-ticket-rejected-by-steam");return;}
  if(!ticket_ready&&now-ticket_requested_at>30000){stop_client("network: Steam auth ticket callback timed out","client-ticket-timeout");return;}
  if(ticket_ready&&!client_connected&&now>=next_auth){
-  next_auth=now+3000;AuthPayload auth={0};auth.bytes=ticket_size;auth.password_length=(uint16_t)client_password_length;memcpy(auth.password,client_password,client_password_length);Object *name=call(game.persona,NULL,NULL);
+  next_auth=now+3000;AuthPayload auth={0};memcpy(auth.game_hash,MoonBuild_Hash(),64);auth.bytes=ticket_size;auth.password_length=(uint16_t)client_password_length;memcpy(auth.password,client_password,client_password_length);Object *name=call(game.persona,NULL,NULL);
   if(name)WideCharToMultiByte(CP_UTF8,0,il.string_chars(name),il.string_length(name),auth.name,63,NULL,NULL);
   if(!*auth.name)snprintf(auth.name,64,"Crewmate");
   memcpy(auth.ticket,ticket_bytes,ticket_size);

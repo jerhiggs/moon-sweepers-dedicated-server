@@ -7,6 +7,7 @@ moon_game_pid=""
 moon_x_pid=""
 moon_log_pid=""
 moon_stdin_pid=""
+moon_guard_pid=""
 moon_game_started=0
 moon_stop_requested=0
 moon_forced_stop=0
@@ -57,8 +58,7 @@ PY
         exit 0
         ;;
     save)
-        moon_command save
-        echo "Save requested. Check status and the native log for completion."
+        python3 /opt/moon/bin/runtime_checks.py save
         exit 0
         ;;
     run|probe|install) ;;
@@ -150,7 +150,10 @@ try:
     state = json.loads(state_path.read_text())
 except (OSError, ValueError):
     raise SystemExit(0)
-if state.get("phase") != "stopped" or state.get("save_pending") is not False or state.get("save_failed") is not False:
+import sys
+sys.path.insert(0, "/opt/moon/bin")
+from runtime_checks import final_save_ok
+if not final_save_ok(state):
     print("Skipping automatic backup: native final-save completion was not confirmed.")
     raise SystemExit(0)
 prefix = Path(os.environ.get("WINEPREFIX", "/data/wineprefix")).resolve()
@@ -189,19 +192,25 @@ PY
 }
 
 moon_cleanup() {
+    moon_result=$?
     trap '' TERM INT
     if moon_game_running; then moon_stop_game || true; fi
     wineserver -k 2>/dev/null || true
     if [[ "$moon_mode" == run ]]; then
-        moon_backup_saved_world || echo "Automatic backup failed; existing save files and older backups were retained." >&2
+        moon_backup_saved_world || moon_result=74
+        if [[ "$moon_game_started" == 1 ]]; then
+            python3 /opt/moon/bin/runtime_checks.py || moon_result=74
+        fi
     fi
+    if [[ -n "$moon_guard_pid" ]]; then kill -TERM "$moon_guard_pid" 2>/dev/null || true; wait "$moon_guard_pid" 2>/dev/null || true; fi
     if [[ -n "$moon_stdin_pid" ]]; then kill -TERM "$moon_stdin_pid" 2>/dev/null || true; fi
     if [[ -n "$moon_log_pid" ]]; then
         sleep 0.2
         kill -TERM "$moon_log_pid" 2>/dev/null || true
         wait "$moon_log_pid" 2>/dev/null || true
     fi
-    if [[ -n "$moon_x_pid" ]]; then kill -TERM "$moon_x_pid" 2>/dev/null || true; fi
+    if [[ -n "$moon_x_pid" ]]; then kill -TERM "$moon_x_pid" 2>/dev/null || true; wait "$moon_x_pid" 2>/dev/null || true; fi
+    exit "$moon_result"
 }
 
 moon_signal_stop() {
@@ -220,6 +229,10 @@ from pathlib import Path
 import os
 
 Path("/data/control/command").unlink(missing_ok=True)
+Path("/data/control/resource-fault").unlink(missing_ok=True)
+native_log = Path("/data/logs/moon-host.log")
+if native_log.is_file():
+    os.replace(native_log, native_log.with_name("moon-host.previous.log"))
 state = Path("/data/logs/moon-host-state.json")
 if state.is_file():
     os.replace(state, state.with_name("moon-host-state.previous.json"))
@@ -279,6 +292,8 @@ else
         -logFile 'Z:\data\logs\unity-player.log' &
     moon_game_pid=$!
     moon_game_started=1
+    python3 /opt/moon/bin/runtime_checks.py guard "$$" &
+    moon_guard_pid=$!
     if [[ "${MOON_STDIN_COMMANDS:-0}" == 1 ]]; then
         # Panel consoles (Pelican/Pterodactyl) deliver typed commands on stdin.
         # Background jobs get /dev/null as stdin unless it is redirected explicitly.

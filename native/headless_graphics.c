@@ -22,6 +22,8 @@ static struct {
  const char *(__cdecl *method_get_name)(const Method *);
  uint32_t (__cdecl *method_get_param_count)(const Method *);
  const void *(__cdecl *method_get_param)(const Method *,uint32_t);
+ const void *(__cdecl *method_get_return_type)(const Method *);
+ uint32_t (__cdecl *method_get_flags)(const Method *,uint32_t *);
  char *(__cdecl *type_get_name)(const void *);
  void (__cdecl *free)(void *);
  Obj *(__cdecl *type_get_object)(const void *);
@@ -72,6 +74,33 @@ static bool parameter_is(const Method *m,uint32_t index,const char *expected) {
  char *name=g.type_get_name(g.method_get_param(m,index));
  bool match=name&&strcmp(name,expected)==0;g.free(name);return match;
 }
+/* Do not select same-arity overloads with different ABI contracts. */
+static const Method *instance_void(void *klass,const char *name,uint32_t count,const char **params) {
+ void *iterator=NULL;const Method *m,*found=NULL;
+ while((m=g.class_get_methods(klass,&iterator))) {
+  if(strcmp(g.method_get_name(m),name)!=0||g.method_get_param_count(m)!=count)continue;
+  uint32_t impl=0;if(g.method_get_flags(m,&impl)&0x10)continue;
+  char *ret=g.type_get_name(g.method_get_return_type(m));
+  bool match=ret&&strcmp(ret,"System.Void")==0;g.free(ret);
+  for(uint32_t i=0;i<count&&match;i++)match=parameter_is(m,i,params[i]);
+  if(match){if(found)return NULL;found=m;}
+ }
+ return found;
+}
+/* 1.0.7 visual interpolation uses additional texture bindings. Only disable
+   GPU-facing methods; Upload, page snapshots, cleaning queues and save tasks
+   still run in the original game. Never make SaveProgress(false) a shortcut. */
+static bool mask_render_hooks(void *mask) {
+ const char *bind[]={"UnityEngine.MaterialPropertyBlock"};
+ if(!hook(instance_void(mask,"Bind",1,bind),no_gpu,NULL,"MoonCleanMask.Bind signature"))return false;
+ const char *visual[]={"System.Collections.Generic.List<MoonCleaners.MoonPageSnapshot>","System.Single","System.Single","System.Int32"};
+ for(uint32_t count=3;count<=4;count++) {
+  const Method *candidate=g.class_get_method_from_name(mask,"UploadVisualSnapshot",(int)count);
+  if(!candidate)continue; /* Older game builds need not expose interpolation. */
+  if(!hook(instance_void(mask,"UploadVisualSnapshot",count,visual),no_gpu,NULL,"MoonCleanMask.UploadVisualSnapshot signature"))return false;
+ }
+ return true;
+}
 static const Method *find_texture_ctor(void) {
  void *iterator=NULL;const Method *m;
  while((m=g.class_get_methods(texture_class,&iterator))) {
@@ -104,12 +133,37 @@ static const Method *float_pixel_method(void) {
  if(exception){char text[768]={0};g.format_exception(exception,text,sizeof(text));say(text);return NULL;}
  return instantiated?g.method_get_from_reflection(instantiated):NULL;
 }
+static const Method *instanced_render_method(const void *core) {
+ void *graphics=g.class_from_name(core,"UnityEngine","Graphics");
+ void *matrix=g.class_from_name(core,"UnityEngine","Matrix4x4");
+ void *type=g.class_from_name(g.get_corlib(),"System","Type");
+ if(!graphics||!matrix||!type)return NULL;
+ void *it=NULL;const Method *m,*definition=NULL;
+ while((m=g.class_get_methods(graphics,&it))) {
+  if(strcmp(g.method_get_name(m),"RenderMeshInstanced")!=0||g.method_get_param_count(m)!=6)continue;
+  char *arg=g.type_get_name(g.method_get_param(m,3));
+  bool array=arg&&strstr(arg,"[]")!=NULL;g.free(arg);
+  if(array){definition=m;break;}
+ }
+ if(!definition)return NULL;
+ Obj *types=g.array_new(type,1),*value=g.type_get_object(g.class_get_type(matrix));
+ uint32_t header=g.array_object_header_size();
+ if(!types||!value||header<2*sizeof(void *)||header>128)return NULL;
+ g.gc_wbarrier_set_field(types,(void **)((unsigned char *)types+header),value);
+ Obj *reflection=g.method_get_object(definition,NULL);if(!reflection)return NULL;
+ const Method *make=g.class_get_method_from_name(g.object_get_class(reflection),"MakeGenericMethod",1);
+ if(!make)return NULL;
+ Obj *exception=NULL;void *args[]={types};
+ Obj *result=g.runtime_invoke(make,reflection,args,&exception);
+ return result&&!exception?g.method_get_from_reflection(result):NULL;
+}
 bool moon_install_headless_graphics(HMODULE module,void (*log_message)(const char *)) {
  logger=log_message;
 #define API(name) do{FARPROC address=GetProcAddress(module,"il2cpp_" #name);memcpy(&g.name,&address,sizeof(address));if(!g.name){say("Missing il2cpp_" #name);return false;}}while(0)
  API(domain_get);API(domain_get_assemblies);API(assembly_get_image);API(image_get_name);API(get_corlib);
  API(class_from_name);API(class_get_type);API(class_get_methods);API(class_get_method_from_name);
  API(method_get_name);API(method_get_param_count);API(method_get_param);API(type_get_name);API(free);
+ API(method_get_return_type);API(method_get_flags);
  API(type_get_object);API(method_get_object);API(method_get_from_reflection);API(object_get_class);
  API(array_new);API(array_object_header_size);API(gc_wbarrier_set_field);API(runtime_invoke);API(format_exception);
 #undef API
@@ -117,13 +171,16 @@ bool moon_install_headless_graphics(HMODULE module,void (*log_message)(const cha
  if(!core||!game)return false;
  texture_class=g.class_from_name(core,"UnityEngine","Texture2DArray");
  void *texture=g.class_from_name(core,"UnityEngine","Texture"),*object=g.class_from_name(core,"UnityEngine","Object"),*world=g.class_from_name(game,"MoonCleaners","MoonWorld");
- if(!texture_class||!texture||!object||!world)return false;
+ void *mask=g.class_from_name(game,"MoonCleaners","MoonCleanMask");
+ if(!texture_class||!texture||!object||!world||!mask)return false;
  void *app=g.class_from_name(core,"UnityEngine","Application"),*quality=g.class_from_name(core,"UnityEngine","QualitySettings");
  if(app)frame_rate=g.class_get_method_from_name(app,"set_targetFrameRate",1);
  if(quality)vsync=g.class_get_method_from_name(quality,"set_vSyncCount",1);
  const Method *pixels=float_pixel_method();
  if(!pixels){say("Headless graphics: float pixel upload unavailable");return false;}
- bool ok=hook(find_texture_ctor(),no_gpu,NULL,"Texture2DArray constructor")&&
+ bool ok=hook(instanced_render_method(core),no_gpu,NULL,"Graphics.RenderMeshInstanced<Matrix4x4>")&&
+  mask_render_hooks(mask)&&
+  hook(find_texture_ctor(),no_gpu,NULL,"Texture2DArray constructor")&&
   hook(g.class_get_method_from_name(object,"set_name",1),set_name,(void **)&original_name,"Object.set_name")&&
   hook(g.class_get_method_from_name(texture,"set_filterMode",1),set_filter,(void **)&original_filter,"Texture.set_filterMode")&&
   hook(g.class_get_method_from_name(texture,"set_wrapMode",1),set_wrap,(void **)&original_wrap,"Texture.set_wrapMode")&&

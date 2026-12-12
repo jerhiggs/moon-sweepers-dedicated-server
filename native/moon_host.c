@@ -11,6 +11,7 @@
 #include "proxy_exports.h"
 #include "headless_graphics.h"
 #include "server_network.h"
+#include "build_identity.h"
 
 typedef const void Method;
 typedef void Object;
@@ -40,6 +41,14 @@ typedef struct {
  int (__cdecl *string_length)(Object *);
  const wchar_t *(__cdecl *string_chars)(Object *);
  void (__cdecl *format_exception)(Object *,char *,int);
+ void (__cdecl *format_stack_trace)(Object *,char *,int);
+ const Method *(__cdecl *class_get_methods)(void *,void **);
+ const char *(__cdecl *method_get_name)(const Method *);
+ uint32_t (__cdecl *method_get_param_count)(const Method *);
+ const void *(__cdecl *method_get_param)(const Method *,uint32_t);
+ const void *(__cdecl *method_get_return_type)(const Method *);
+ char *(__cdecl *type_get_name)(const void *);
+ void (__cdecl *free)(void *);
  void *(__cdecl *thread_current)(void);
  void *(__cdecl *thread_attach)(void *);
  void (__cdecl *thread_detach)(void *);
@@ -61,6 +70,7 @@ static struct {
 static uintptr_t initialized_world;
 static uintptr_t save_task;
 static bool stop_after_save,quit_requested,save_failed;
+static unsigned save_completed;
 static ULONGLONG save_deadline;
 static void (__cdecl *original_world_initialize)(Object *,const Method *);
 static void (__cdecl *original_update)(Object *,const Method *);
@@ -101,7 +111,7 @@ static void write_state(State q) {
  bool ready=q.steam&&q.game&&!q.loading&&q.lobby&&q.bound&&(MoonNet_IsClient()||(q.host&&q.shift))&&!MoonNet_IsStopped()&&!stop_after_save&&!save_failed;
  fprintf(f,"{\"schema\":1,\"heartbeat_unix_ms\":%llu,\"phase\":",unix_ms);json_string(f,phase);
  fprintf(f,",\"slot\":%d,\"steam\":%s,\"menu\":%s,\"in_game\":%s,\"loading\":%s,\"in_lobby\":%s,\"is_host\":%s,\"shift_started\":%s,\"world_bound\":%s,\"ready\":%s,\"error\":",host_slot,q.steam?"true":"false",q.menu?"true":"false",q.game?"true":"false",q.loading?"true":"false",q.lobby?"true":"false",q.host?"true":"false",q.shift?"true":"false",q.bound?"true":"false",ready?"true":"false");
- json_string(f,last_error);fprintf(f,",\"save_pending\":%s,\"save_failed\":%s,\"dedicated\":%s,\"client\":%s,\"server_steam_id\":\"%llu\",\"authenticated_players\":%u,\"join_transport\":\"steam\",\"network_phase\":",save_task?"true":"false",save_failed?"true":"false",MoonNet_IsDedicated()?"true":"false",MoonNet_IsClient()?"true":"false",(unsigned long long)MoonNet_ServerId(),MoonNet_AuthenticatedPeers());json_string(f,MoonNet_Phase());if(MoonNet_IsDedicated())fprintf(f,",\"game_port\":%d,\"query_port\":%d",MoonNet_GamePort(),MoonNet_QueryPort());fputs("}\n",f);fclose(f);
+ json_string(f,last_error);fprintf(f,",\"save_completed\":%u,\"game_version\":\"%s\",\"game_sha256\":\"%s\"",save_completed,MoonBuild_Version(),MoonBuild_Hash());fprintf(f,",\"save_pending\":%s,\"save_failed\":%s,\"dedicated\":%s,\"client\":%s,\"server_steam_id\":\"%llu\",\"authenticated_players\":%u,\"join_transport\":\"steam\",\"network_phase\":",save_task?"true":"false",save_failed?"true":"false",MoonNet_IsDedicated()?"true":"false",MoonNet_IsClient()?"true":"false",(unsigned long long)MoonNet_ServerId(),MoonNet_AuthenticatedPeers());json_string(f,MoonNet_Phase());if(MoonNet_IsDedicated())fprintf(f,",\"game_port\":%d,\"query_port\":%d",MoonNet_GamePort(),MoonNet_QueryPort());fputs("}\n",f);fclose(f);
  MoveFileExA(temp,state_path,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH);
 }
 static void env_text(const char *name,char *target,size_t capacity) {
@@ -164,6 +174,8 @@ static bool resolve_api(void) {
  API(field_get_value_object);API(field_get_value);API(runtime_invoke);API(object_unbox);API(object_get_class);
  API(string_length);API(string_chars);API(format_exception);API(thread_current);API(thread_attach);API(thread_detach);
  API(gchandle_new);API(gchandle_get_target);API(gchandle_free);API(array_length);
+ API(format_stack_trace);API(class_get_methods);API(method_get_name);API(method_get_param_count);
+ API(method_get_param);API(method_get_return_type);API(type_get_name);API(free);
 #undef API
  return true;
 }
@@ -184,7 +196,16 @@ static void *method_code(const Method *m) {
 static Object *call(const Method *m,Object *self,void **args,bool *ok) {
  if(!m){*ok=false;error("Missing required managed method");return NULL;}
  Object *exception=NULL;Object *result=api.runtime_invoke(m,self,args,&exception);
- if(exception){char text[768]={0};api.format_exception(exception,text,sizeof(text));error(text);*ok=false;}
+ if(exception){
+  char text[8192]={0};api.format_exception(exception,text,sizeof(text));error(text);api.format_stack_trace(exception,text,sizeof(text));note(text);
+  const char *properties[]={"get_ParamName","get_StackTrace","ToString"};
+  for(size_t i=0;i<3;i++) {
+   const Method *getter=api.class_get_method_from_name(api.object_get_class(exception),properties[i],0);
+   Object *nested=NULL,*value=getter?api.runtime_invoke(getter,exception,NULL,&nested):NULL;
+   if(value&&!nested){int n=api.string_length(value);if(n>0&&n<8000){int bytes=WideCharToMultiByte(CP_UTF8,0,api.string_chars(value),n,text,sizeof(text)-1,NULL,NULL);text[bytes>0?bytes:0]=0;note(properties[i]);note(text);}}
+  }
+  *ok=false;
+ }
  return result;
 }
 static bool boolean(const Method *m,bool *ok) {
@@ -233,7 +254,7 @@ static bool control_tick(State q,ULONGLONG now) {
   bool done=task&&task_flag(task,"get_IsCompleted",&ok);
   if(done||!ok||now>=save_deadline){
    if(!done||!ok||task_flag(task,"get_IsFaulted",&ok)||task_flag(task,"get_IsCanceled",&ok)||!ok){save_failed=true;error("World save failed, was canceled, or exceeded 90 seconds");}
-   else {last_error[0]=0;note("World save completed successfully");}
+   else {save_completed++;last_error[0]=0;note("World save completed successfully");}
    api.gchandle_free(save_task);save_task=0;
   }
  }
@@ -310,6 +331,24 @@ static bool install_game_hooks(void) {
  METHOD(set_slot,"MoonSaveSlots","set_Active",1);METHOD(create,"MoonSteamLobby","Create",2);METHOD(set_ready,"MoonSteamLobby","SetReady",1);METHOD(start_shift,"MoonSteamLobby","StartShift",0);
  METHOD(load,"MoonSession","Load",1);METHOD(dismiss,"MoonNewHire","Dismiss",0);METHOD(crew_instance,"MoonCrewSession","get_Instance",0);
  METHOD(save_progress,"MoonWorld","SaveProgress",1);METHOD(quit_game,"MoonSession","QuitGame",0);
+ /* Optional private ABI diagnostics; no addresses/logs are published. */
+ char diagnostics[8];env_text("MOON_DIAGNOSTICS",diagnostics,sizeof(diagnostics));
+ if(strcmp(diagnostics,"1")==0){
+ const char *types[]={"MoonWorld","MoonCleanMask"};
+ for(size_t t=0;t<2;t++) {
+  void *it=NULL;const Method *m;
+  while((m=api.class_get_methods(klass(types[t]),&it))) {
+   const char *name=api.method_get_name(m);
+   if(!strstr(name,"Save")&&!strstr(name,"Upload")&&!strstr(name,"Snapshot")&&strcmp(name,"Bind"))continue;
+   char line[1024];char *ret=api.type_get_name(api.method_get_return_type(m));
+   snprintf(line,sizeof(line),"diagnostic: %s.%s RVA=%llx -> %s",types[t],name,(unsigned long long)((uintptr_t)method_code(m)-(uintptr_t)game_module),ret?ret:"?");note(line);api.free(ret);
+   for(uint32_t i=0;i<api.method_get_param_count(m);i++) {
+    char *param=api.type_get_name(api.method_get_param(m,i));
+    snprintf(line,sizeof(line),"diagnostic: parameter %u: %s",i,param?param:"?");note(line);api.free(param);
+   }
+  }
+ }
+ }
 #undef METHOD
  methods.crew_bound_field=api.class_get_field_from_name(klass("MoonCrewSession"),"bound");
  methods.game_scene_field=api.class_get_field_from_name(klass("MoonSession"),"GameScene");
@@ -383,6 +422,7 @@ static bool patch_unity_resolver(void) {
 static DWORD WINAPI host_worker(void *unused) {
  (void)unused;
  if(!configure()){transition("configuration-error");write_state((State){0});return 0;}
+ if(!MoonBuild_Initialize()){error("Unknown GameAssembly SHA256; refusing hooks");transition("unsupported-build");write_state((State){0});return 0;}
  write_state((State){0});
  MH_STATUS mh=MH_Initialize();if(mh!=MH_OK&&mh!=MH_ERROR_ALREADY_INITIALIZED){error(MH_StatusToString(mh));return 0;}
  if(!patch_unity_resolver()){error("Unity IL2CPP resolver unavailable; refusing unsafe early VM access");transition("hook-error");write_state((State){0});return 0;}

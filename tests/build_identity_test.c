@@ -1,0 +1,17 @@
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "build_identity.h"
+int main(void) {
+ char hash[65];
+ FILE *f=fopen("hash-fixture.bin","wb");assert(f);fputs("abc",f);fclose(f);
+ assert(MoonBuild_HashFile(L"hash-fixture.bin",hash));
+ assert(strcmp(hash,"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")==0);
+ assert(!MoonBuild_HashFile(L"missing-fixture.bin",hash));
+ assert(MoonBuild_Lookup("unknown")==NULL);
+ assert(MoonBuild_Lookup("f76bd4f373cce1a0cbfd9776aec62c4cc3f81db83aa64f4f889023c014744e59"));
+ assert(strcmp(MoonBuild_Lookup("f76bd4f373cce1a0cbfd9776aec62c4cc3f81db83aa64f4f889023c014744e59"),"1.0.7")==0);
+ assert(strcmp(MoonBuild_Lookup("106b28aa7deef1054639a5f48c2c3ae9623a309e0e49631d8b5dfa29a6d5b88f"),"1.0.6")==0);
+ assert(strcmp(MoonBuild_Lookup("14f711a6a3b1b7cd803a03f85cc6c6201c5b546ab9b90329533f5cb8ae2e7f13"),"1.0.5")==0);
+ puts("PASS SHA256 file hashing, missing-file rejection, exact build lookup");return 0;
+}

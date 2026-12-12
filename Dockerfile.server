@@ -24,7 +24,7 @@ ENV WINEARCH=win64 WINEPREFIX=/data/wineprefix WINEDEBUG=-all \
 COPY --from=tools-build /out/steam-probe.exe /opt/moon/bin/steam-probe.exe
 COPY container/server/entrypoint container/server/steam-redist container/server/server-import /opt/moon/bin/
 RUN chmod 755 /opt/moon/bin/entrypoint /opt/moon/bin/steam-redist /opt/moon/bin/server-import
-COPY container/server/health.py /opt/moon/bin/health.py
+COPY container/server/health.py container/server/runtime_checks.py /opt/moon/bin/
 COPY container/server/redist-lock.json /opt/moon/bin/redist-lock.json
 USER moon
 WORKDIR /data
@@ -56,7 +56,8 @@ LABEL org.opencontainers.image.title="Moon Sweepers anonymous server prototype" 
 FROM server AS pelican
 USER root
 RUN rm -rf /data && ln -s /home/container /data
-COPY --chmod=755 container/pelican/entrypoint /opt/moon/bin/pelican-entrypoint
+COPY container/pelican/entrypoint /opt/moon/bin/pelican-entrypoint
+RUN chmod 755 /opt/moon/bin/pelican-entrypoint
 ENV HOME=/home/container USER=container WINEPREFIX=/home/container/wineprefix
 USER moon
 WORKDIR /home/container
