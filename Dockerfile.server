@@ -22,7 +22,8 @@ ENV WINEARCH=win64 WINEPREFIX=/data/wineprefix WINEDEBUG=-all \
     MOON_GAME_PORT=27025 MOON_QUERY_PORT=27026 \
     WINEDLLOVERRIDES="mscoree,mshtml=;version=n,b"
 COPY --from=tools-build /out/steam-probe.exe /opt/moon/bin/steam-probe.exe
-COPY --chmod=755 container/server/entrypoint container/server/steam-redist container/server/server-import /opt/moon/bin/
+COPY container/server/entrypoint container/server/steam-redist container/server/server-import /opt/moon/bin/
+RUN chmod 755 /opt/moon/bin/entrypoint /opt/moon/bin/steam-redist /opt/moon/bin/server-import
 COPY container/server/health.py /opt/moon/bin/health.py
 COPY container/server/redist-lock.json /opt/moon/bin/redist-lock.json
 USER moon

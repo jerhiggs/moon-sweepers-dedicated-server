@@ -14,8 +14,28 @@ SUPPORTED_BUILDS = {
     "14f711a6a3b1b7cd803a03f85cc6c6201c5b546ab9b90329533f5cb8ae2e7f13": ("1.0.5", "26317497"),
     "106b28aa7deef1054639a5f48c2c3ae9623a309e0e49631d8b5dfa29a6d5b88f": ("1.0.6", "26682829"),
 }
+EXPERIMENTAL_SHA256 = "f76bd4f373cce1a0cbfd9776aec62c4cc3f81db83aa64f4f889023c014744e59"
+ADAPTER_SOURCE = "d92af4989ed8e2c16ffadc53585faf905074ec5a"
 FILES = ("MoonSweepers.exe", "GameAssembly.dll", "UnityPlayer.dll", "baselib.dll", "dstorage.dll", "dstoragecore.dll", "UnityCrashHandler64.exe")
 DIRECTORIES = ("MoonSweepers_Data", "D3D12")
+
+
+def experimental_enabled(digest):
+    return (
+        digest == EXPERIMENTAL_SHA256
+        and os.environ.get("MOON_EXPERIMENTAL_BUILD") == "27085255"
+        and os.environ.get("MOON_DEDICATED") == "1"
+        and not os.environ.get("MOON_CONNECT")
+    )
+
+
+def build_info(digest):
+    if digest in SUPPORTED_BUILDS:
+        version, build = SUPPORTED_BUILDS[digest]
+        return version, build, True
+    if experimental_enabled(digest):
+        return "1.0.7", "27085255", False
+    raise SystemExit("Unsupported binary or experimental opt-in missing")
 
 
 def validate_game(root):
@@ -39,13 +59,15 @@ def validate_game(root):
     with metadata.open("rb") as stream:
         header = stream.read(8)
     digest = hashlib.sha256((root / "GameAssembly.dll").read_bytes()).hexdigest()
-    if len(header) != 8 or struct.unpack("<II", header) != (0xFAB11BAF, 108) or digest not in SUPPORTED_BUILDS:
+    if len(header) != 8 or struct.unpack("<II", header) != (0xFAB11BAF, 108) or (digest not in SUPPORTED_BUILDS and not experimental_enabled(digest)):
         supported = ", ".join(f"{version} / build {build}" for version, build in SUPPORTED_BUILDS.values())
         raise SystemExit(
             "Unsupported Moon Sweepers build. This server module supports " + supported + " "
             "(IL2CPP metadata 108). Your GameAssembly SHA-256 is " + digest + ". "
             "Use a server-module release that supports your installed game version. Existing saves were not changed."
         )
+    if experimental_enabled(digest):
+        print("WARNING: UNSUPPORTED EXPERIMENTAL 1.0.7 / build 27085255; isolated test only.")
     return digest
 
 
@@ -53,8 +75,9 @@ def main():
     source = Path("/import/game")
     target = Path("/data/game")
     if (target / "MoonSweepers.exe").is_file():
-        version, build = SUPPORTED_BUILDS[validate_game(target)]
-        print(f"Existing owned game installation matches supported {version} / build {build}.")
+        version, build, supported = build_info(validate_game(target))
+        label = "supported" if supported else "UNSUPPORTED EXPERIMENTAL"
+        print(f"Existing owned game installation matches {label} {version} / build {build}.")
         return
     digest = validate_game(source)
     files = [source / name for name in FILES]
@@ -81,11 +104,15 @@ def main():
         validate_game(stage)
         os.rename(stage, target)
         stage = None
-        version, build = SUPPORTED_BUILDS[digest]
+        version, build, supported = build_info(digest)
         result = {"version": version, "steam_buildid": build, "files": len(files), "bytes": total,
-                  "metadata_version": 108, "GameAssembly_sha256": digest}
+                  "metadata_version": 108, "GameAssembly_sha256": digest,
+                  "supported": supported, "experimental": not supported,
+                  "adapter_source_sha": ADAPTER_SOURCE,
+                  "build_identity_source": "SPEEDY appmanifest snapshot; exact binary hash pinned" if not supported else "upstream allowlist"}
         Path("/data/import-manifest.json").write_text(json.dumps(result, indent=2) + "\n")
-        print(f"Imported supported owned game: {len(files)} files, {total:,} bytes.")
+        label = "supported" if supported else "UNSUPPORTED EXPERIMENTAL"
+        print(f"Imported {label} owned game: {len(files)} files, {total:,} bytes.")
     finally:
         if stage is not None:
             shutil.rmtree(stage)
