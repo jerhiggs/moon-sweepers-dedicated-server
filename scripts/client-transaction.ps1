@@ -28,22 +28,80 @@ function New-MoonTransaction([string]$GameDirectory,[string[]]$Paths) {
     $manifest | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $directory 'manifest.json') -Encoding UTF8
     return $directory
 }
-function Restore-MoonTransaction([string]$Directory,[string[]]$AllowedPaths) {
+function Get-MoonTransactionManifest([string]$Directory,[string[]]$AllowedPaths) {
     Assert-MoonRegular $Directory
-    $manifest=Get-Content -LiteralPath (Join-Path $Directory 'manifest.json') -Raw | ConvertFrom-Json
+    $manifestPath=Join-Path $Directory 'manifest.json'
+    Assert-MoonRegular $manifestPath
+    $manifest=Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
     # Validate ALL source bytes and target scope before restoring ANY target.
     $allowed=@($AllowedPaths | ForEach-Object { [IO.Path]::GetFullPath($_) })
+    if ($manifest.schema -ne 1 -or @($manifest.entries).Count -ne $allowed.Count -or @($allowed | Select-Object -Unique).Count -ne $allowed.Count) { throw 'Invalid transaction manifest scope.' }
+    $seen=@()
     foreach ($entry in $manifest.entries) {
+        if ($entry.path -in $seen -or $entry.exists -isnot [bool] -or ($entry.exists -and $entry.sha256 -notmatch '^[A-Fa-f0-9]{64}$') -or (-not $entry.exists -and $entry.sha256)) { throw 'Invalid transaction entry.' }
+        $seen+=$entry.path
         if ([IO.Path]::GetFullPath($entry.path) -notin $allowed) { throw 'Out-of-scope restore target.' }
         Assert-MoonRegular $entry.path
         if ($entry.backup -notmatch '^\d+\.bin$') { throw 'Invalid backup member.' }
+        Assert-MoonRegular (Join-Path $Directory $entry.backup)
         if ($entry.exists -and (Get-MoonHash (Join-Path $Directory $entry.backup)) -ne $entry.sha256) { throw 'Backup checksum mismatch; nothing restored.' }
     }
+    return $manifest
+}
+function Restore-MoonTransaction([string]$Directory,[string[]]$AllowedPaths) {
+    $manifest=Get-MoonTransactionManifest $Directory $AllowedPaths
     # Retain ownership/recovery identity until every other target is restored.
     foreach ($entry in ($manifest.entries | Sort-Object { [IO.Path]::GetFileName($_.path) -eq 'moon-client-install.json' })) {
         if ($entry.exists) { Copy-Item -LiteralPath (Join-Path $Directory $entry.backup) -Destination $entry.path -Force }
         elseif (Test-Path -LiteralPath $entry.path) { Remove-Item -LiteralPath $entry.path }
     }
+}
+# Publish a flushed write-ahead identity BEFORE any target mutation. A process
+# exit cannot expose a partially written journal: publication is a same-dir move.
+# Backups remain immutable; their manifest digest binds the pending transaction.
+function New-MoonRecovery([string]$GameDirectory,[string]$Directory,[string[]]$Paths) {
+    $manifest=Get-MoonTransactionManifest $Directory $Paths
+    $manifestPath=Join-Path $Directory 'manifest.json'
+    $files=@($manifestPath)
+    foreach ($entry in $manifest.entries) { if ($entry.exists) { $files+=Join-Path $Directory $entry.backup } }
+    foreach ($file in $files) {
+        $stream=[IO.File]::Open($file,'Open','ReadWrite','None')
+        try { $stream.Flush($true) } finally { $stream.Dispose() }
+    }
+    $journal=Join-Path $GameDirectory '.moon-client-recovery.json'
+    Assert-MoonRegular $journal
+    if (Test-Path -LiteralPath $journal) { throw 'Pending transaction already exists.' }
+    $data=@{schema=2;game_directory=$GameDirectory;directory=$Directory;paths=@($Paths);manifest_sha256=(Get-MoonHash $manifestPath)}
+    $temporary=Join-Path $GameDirectory ('.moon-client-recovery-'+[Guid]::NewGuid().ToString('N')+'.tmp')
+    try {
+        $bytes=[Text.Encoding]::UTF8.GetBytes(($data | ConvertTo-Json -Depth 8))
+        $stream=[IO.File]::Open($temporary,'CreateNew','Write','None')
+        try { $stream.Write($bytes,0,$bytes.Length);$stream.Flush($true) } finally { $stream.Dispose() }
+        Move-Item -LiteralPath $temporary -Destination $journal
+    } finally { if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force } }
+}
+function Read-MoonRecovery([string]$GameDirectory) {
+    $journal=Join-Path $GameDirectory '.moon-client-recovery.json'
+    Assert-MoonRegular $journal
+    $pending=Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json
+    if ($pending.schema -ne 2 -or $pending.game_directory -ne $GameDirectory -or $pending.manifest_sha256 -notmatch '^[A-Fa-f0-9]{64}$') { throw 'Invalid recovery identity.' }
+    $base=[IO.Path]::GetFullPath((Join-Path $GameDirectory '.moon-client-backups'))
+    Assert-MoonRegular $base
+    $directory=[IO.Path]::GetFullPath($pending.directory)
+    if ([IO.Path]::GetDirectoryName($directory) -ne $base -or [IO.Path]::GetFileName($directory) -notmatch '^[a-f0-9]{32}$') { throw 'Invalid recovery directory.' }
+    Assert-MoonRegular $directory
+    $manifestPath=Join-Path $directory 'manifest.json'
+    Assert-MoonRegular $manifestPath
+    if ((Get-MoonHash $manifestPath) -ne $pending.manifest_sha256) { throw 'Recovery manifest checksum mismatch; nothing restored.' }
+    $required=@('version.dll','moon-client-install.json','moon-client-launch.ps1','moon-client-transaction.ps1') | ForEach-Object { Join-Path $GameDirectory $_ }
+    $paths=@($pending.paths)
+    if ($paths.Count -lt 4 -or $paths.Count -gt 5) { throw 'Invalid recovery target count.' }
+    foreach ($target in $required) { if ($target -notin $paths) { throw 'Missing recovery target.' } }
+    foreach ($target in $paths) {
+        if ([IO.Path]::GetFullPath($target) -ne $target -or ($target -notin $required -and [IO.Path]::GetExtension($target) -ne '.lnk')) { throw 'Invalid recovery target.' }
+    }
+    $null=Get-MoonTransactionManifest $directory $paths
+    return $pending
 }
 function Assert-MoonClosed {
     # Any matching process (including unknown path) blocks mutation and relaunch.

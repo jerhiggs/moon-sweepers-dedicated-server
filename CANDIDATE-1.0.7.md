@@ -37,6 +37,10 @@ Always select `--target server`; the legacy last stage is Pelican. The source CI
 adapter with warnings-as-errors, tests policy fixtures under Wine, and exercises filesystem client
 fixtures under PowerShell plus Windows PowerShell/COM. Fixtures are NOT player/authentication evidence.
 No CI upload or release publishes compiled adapters, game files or saves.
+`tests/client_interruption_test.ps1 -FullMatrix` exercises fresh/upgrade abrupt child exits,
+partial writes, pending launch/install fencing, exact rollback, tamper refusal, retry-safe
+recovery, real Windows COM shortcut writes and retained-shortcut upgrades. Linux shortcuts
+are explicitly inert filesystem fixtures.
 
 ## Private runtime validation and operations
 
@@ -67,7 +71,16 @@ Vanilla clients cannot join. Each player needs the matching adapter and an owned
 Do not overwrite a running game, downgrade, log Steam out, or assume a copied EXE isolates LocalLow saves.
 The installer validates Steam's actual registered game directory and blocks any running/unknown-path game.
 It refuses foreign/changed DLLs, records/checksums prior files, and retains rollback backups.
-An interrupted restore leaves a recovery journal; rerun Uninstall to resume before installing or launching.
+Before changing the DLL, ownership record, helper, launcher or shortcut, the installer flushes
+all prior-byte backups and publishes a validated write-ahead recovery journal. An interrupted
+installation or restore fences Install, Shortcut and Launch. Use `-Action Recover` from the
+same extracted package to restore exact prior bytes/absence; repeated Recover is a no-op once
+finished. Uninstall also resumes a pending recovery, but repeated ordinary Uninstall deliberately
+unwinds older successful installations, so use Recover for retry-safe interruption handling.
+Do not delete the journal or reinstall over a partial DLL. Corrupted identity/manifest/backup
+bytes fail closed without changing targets; retain the backups for operator investigation.
+Abrupt-process termination is regression-tested at before/after/partial writes. Flushed files
+reduce power-loss risk, but these tests do not claim physical disk/power-failure certification.
 Install, uninstall and launch share an exclusive lock. This cannot prevent a user independently opening Steam;
 keep the game closed throughout the coordinated operation. No installer changes save files or Steam settings.
 
@@ -79,7 +92,9 @@ From a privately built package, using the registered game directory:
 ./scripts/install-client.ps1 -Action Launch -GamePath 'REGISTERED_GAME_DIRECTORY'
 # Following server restart, update existing shortcut/record without replacing the DLL:
 ./scripts/install-client.ps1 -Action Shortcut -GamePath 'REGISTERED_GAME_DIRECTORY' -ServerId 'NEW_CURRENT_ID'
-# Restore the exact previous installation (repeat to unwind upgrades if necessary):
+# Safely resume an interrupted operation; repeated Recover changes nothing:
+./scripts/install-client.ps1 -Action Recover -GamePath 'REGISTERED_GAME_DIRECTORY'
+# Restore the exact previous successful installation (repeat to unwind upgrades):
 ./scripts/install-client.ps1 -Action Uninstall -GamePath 'REGISTERED_GAME_DIRECTORY'
 ```
 

@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('Install','Launch','Shortcut','Uninstall')][string]$Action='Install',
+    [ValidateSet('Install','Launch','Shortcut','Uninstall','Recover')][string]$Action='Install',
     [Parameter(Mandatory=$true)][string]$GamePath,
     [string]$ServerId='',
     [switch]$Launch,
@@ -83,25 +83,23 @@ if ($Action -eq 'Launch') {
 $installLock=[IO.File]::Open($lockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
 $recoveryPath=Join-Path $gameDirectory '.moon-client-recovery.json'
 function Complete-Restore($Directory,$Paths) {
-    @{directory=$Directory;paths=@($Paths)} | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $recoveryPath -Encoding UTF8
-    Restore-MoonTransaction $Directory $Paths
+    if (-not (Test-Path -LiteralPath $recoveryPath)) { New-MoonRecovery $gameDirectory $Directory $Paths }
+    $pending=Read-MoonRecovery $gameDirectory
+    if ($pending.directory -ne $Directory -or (Compare-Object @($pending.paths) @($Paths))) { throw 'Recovery transaction identity differs; no files restored.' }
+    Restore-MoonTransaction $pending.directory $pending.paths
     Remove-Item -LiteralPath $recoveryPath -Force
 }
 try {
     Assert-MoonClosed
     if (Test-Path -LiteralPath $recoveryPath) {
-        if ($Action -ne 'Uninstall') {throw 'Pending restore: use -Action Uninstall to resume. No launch or install is allowed.'}
-        $pending=Get-Content -LiteralPath $recoveryPath -Raw | ConvertFrom-Json
-        $base=[IO.Path]::GetFullPath((Join-Path $gameDirectory '.moon-client-backups'))+[IO.Path]::DirectorySeparatorChar
-        if (-not [IO.Path]::GetFullPath($pending.directory).StartsWith($base,[StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetFileName($pending.directory) -notmatch '^[a-f0-9]{32}$') {throw 'Invalid recovery directory.'}
-        foreach ($target in $pending.paths) {
-            if ($target -notin @($proxy,$recordPath,$installedLauncher,$installedHelper) -and [IO.Path]::GetExtension($target) -ne '.lnk') {throw 'Invalid recovery target.'}
-        }
+        if ($Action -notin @('Uninstall','Recover')) {throw 'Pending transaction: use -Action Recover (or Uninstall) to restore the prior installation. No launch or install is allowed.'}
+        $pending=Read-MoonRecovery $gameDirectory
         Complete-Restore $pending.directory $pending.paths
         $installLock.Dispose()
         Write-Output 'Completed interrupted restore; backups retained.'
         return
     }
+    if ($Action -eq 'Recover') { $installLock.Dispose();Write-Output 'No pending transaction; no files changed.';return }
     if (Test-Path -LiteralPath $recordPath) {$record=Get-Content -LiteralPath $recordPath -Raw -Encoding UTF8 | ConvertFrom-Json}
 } catch {$installLock.Dispose();throw}
 if ($Action -eq 'Uninstall') {
@@ -141,7 +139,17 @@ try {
     }
     if ($makeShortcut -and -not $ShortcutPath) { $ShortcutPath=Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Join Moon Sweepers.lnk' }
     $targets=@($proxy,$recordPath,$installedLauncher,$installedHelper)
-    if ($makeShortcut) { $ShortcutPath=[IO.Path]::GetFullPath($ShortcutPath);$targets+=$ShortcutPath }
+    if ($makeShortcut) {
+        $ShortcutPath=[IO.Path]::GetFullPath($ShortcutPath)
+        if ([IO.Path]::GetExtension($ShortcutPath) -ne '.lnk' -or -not (Test-Path -LiteralPath (Split-Path -Parent $ShortcutPath) -PathType Container)) { throw 'ShortcutPath must name a .lnk file in an existing folder.' }
+        $targets+=$ShortcutPath
+    }
+    if (-not $makeShortcut -and (Get-RecordValue 'shortcut_path')) {
+        $retainedShortcut=[string](Get-RecordValue 'shortcut_path')
+        if ([IO.Path]::GetFullPath($retainedShortcut) -ne $retainedShortcut -or [IO.Path]::GetExtension($retainedShortcut) -ne '.lnk') { throw 'Invalid recorded shortcut.' }
+        if ((Test-Path -LiteralPath $retainedShortcut) -and (Get-MoonHash $retainedShortcut) -ne (Get-RecordValue 'shortcut_sha256')) { throw 'Shortcut changed; refusing upgrade.' }
+        $targets+=$retainedShortcut
+    }
     if ($Action -eq 'Install') {
         if (-not (Test-Path -LiteralPath $artifact -PathType Leaf)) { throw 'Missing native/out/version.dll.' }
         $artifactHash=Get-MoonHash $artifact
@@ -149,6 +157,7 @@ try {
         if ($existingHash -and $existingHash -ne $artifactHash -and $existingHash -ne (Get-RecordValue 'sha256')) { throw 'Foreign or changed version.dll; refusing overwrite.' }
     } elseif (-not $record -or (Get-MoonHash $proxy) -ne (Get-RecordValue 'sha256')) { throw 'Client adapter changed or is absent.' }
     $transaction=New-MoonTransaction $gameDirectory $targets
+    New-MoonRecovery $gameDirectory $transaction $targets
     if ($Action -eq 'Install') {
         Copy-Item -LiteralPath $artifact -Destination $proxy -Force
         if (-not $record) { $record=[pscustomobject]@{schema=2;sha256=$artifactHash;server_id=''} }
@@ -159,6 +168,7 @@ try {
     if ($ServerId) { $record.server_id=$ServerId }
     Save-Record
     if ($makeShortcut) { New-ClientShortcut } else { Install-Launcher }
+    Remove-Item -LiteralPath $recoveryPath -Force
     Write-Output 'Reversible candidate installed/updated. No game was started. Use the join launcher only during the coordinated test window.'
 } catch {
     if ($transaction) { Complete-Restore $transaction $targets }

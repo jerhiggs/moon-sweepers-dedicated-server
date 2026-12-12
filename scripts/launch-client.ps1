@@ -10,11 +10,11 @@ try {
     $recordPath=Join-Path $gameDirectory 'moon-client-install.json'
     $proxy=Join-Path $gameDirectory 'version.dll'
     if (-not (Test-Path -LiteralPath $gameExe -PathType Leaf)) { throw 'MoonSweepers.exe was not found. Recreate the shortcut using the client installer.' }
-    if (-not (Test-Path -LiteralPath $recordPath -PathType Leaf)) { throw 'Install the Moon Sweepers client module first.' }
     $lockPath=Join-Path $gameDirectory '.moon-client.lock'
     if ((Test-Path -LiteralPath $lockPath) -and ((Get-Item -LiteralPath $lockPath -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Refusing lock reparse point.' }
     $launchLock=[IO.File]::Open($lockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
-    if (Test-Path -LiteralPath (Join-Path $gameDirectory '.moon-client-recovery.json')) {throw 'Pending restore; run installer -Action Uninstall before joining.'}
+    if (Test-Path -LiteralPath (Join-Path $gameDirectory '.moon-client-recovery.json')) {throw 'Pending transaction; run installer -Action Recover before joining.'}
+    if (-not (Test-Path -LiteralPath $recordPath -PathType Leaf)) { throw 'Install the Moon Sweepers client module first.' }
     $record=Get-Content -LiteralPath $recordPath -Raw -Encoding UTF8 | ConvertFrom-Json
     if (-not (Test-Path -LiteralPath $proxy -PathType Leaf) -or (Get-FileHash -LiteralPath $proxy -Algorithm SHA256).Hash -ne $record.sha256) { throw 'The installed client module changed. Update it using the client installer.' }
     # GameAssembly.dll SHA-256 of supported builds; keep in sync with container/server/server-import.

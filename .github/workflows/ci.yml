@@ -12,7 +12,7 @@ concurrency:
 jobs:
   windows-powershell-filesystem:
     runs-on: windows-2022
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Windows PowerShell and real COM shortcut fixtures
@@ -23,6 +23,7 @@ jobs:
           ./tests/client_transaction_test.ps1
           ./tests/client_installer_test.ps1
           ./tests/client_launcher_test.ps1
+          ./tests/client_interruption_test.ps1 -FullMatrix
   source-native-client:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -46,6 +47,7 @@ jobs:
           ./tests/client_transaction_test.ps1
           ./tests/client_installer_test.ps1
           ./tests/client_launcher_test.ps1
+          ./tests/client_interruption_test.ps1 -FullMatrix
       - name: Native policy fixtures under Wine (no Steam or game sessions)
         run: |
           sudo apt-get update -qq
