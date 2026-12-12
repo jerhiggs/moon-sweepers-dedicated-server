@@ -1,6 +1,9 @@
 param([string]$Child='', [string]$Root='', [string]$Point='', [switch]$FullMatrix)
 # Inert filesystem fixtures. Child exit 77 skips catch/finally, unlike throwing.
 # Steam/CIM/hash inputs are fixtures; Windows uses real WScript.Shell shortcuts.
+# Load before defining fixtures: Windows PowerShell lazy module import can
+# otherwise replace a same-named fixture function midway through the installer.
+Import-Module Microsoft.PowerShell.Utility,Microsoft.PowerShell.Management
 $ErrorActionPreference='Stop'
 function Check($c,$m) { if (-not $c) { throw $m } }
 function Hash-OrAbsent($p) { if (Test-Path -LiteralPath $p) { return (Microsoft.PowerShell.Utility\Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash }; return 'ABSENT' }
@@ -74,8 +77,17 @@ if ($Child) {
 $rootBase=Join-Path ([IO.Path]::GetTempPath()) ('moon-interruption-'+[Guid]::NewGuid().ToString('N'))
 $engine=(Get-Process -Id $PID).Path
 function Run-Child($action,$point='') {
-    $output=& $engine -NoProfile -NonInteractive -File $PSCommandPath -Child $action -Root $script:caseRoot -Point $point 2>&1
-    return @{code=$LASTEXITCODE;output=($output | Out-String)}
+    $childArgs=@('-NoProfile','-NonInteractive','-File',$PSCommandPath,'-Child',$action,'-Root',$script:caseRoot)
+    if ($point) { $childArgs+=@('-Point',$point) }
+    # WinPS 5.1 turns native stderr into ErrorRecords. Expected refusal exits
+    # must be captured and asserted, not terminate the parent harness early.
+    $previous=$ErrorActionPreference
+    try {
+        $ErrorActionPreference='Continue'
+        $output=& $engine @childArgs 2>&1
+        $code=$LASTEXITCODE
+    } finally { $ErrorActionPreference=$previous }
+    return @{code=$code;output=($output | Out-String)}
 }
 $points=@('dll-after')
 if ($FullMatrix) { $points=@('journal','dll','record1','helper','launcher','record2','shortcut','record3') | ForEach-Object { $_+'-before';$_+'-after' } }
