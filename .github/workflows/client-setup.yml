@@ -17,10 +17,20 @@ jobs:
       - name: Setup controller and actual form tests
         shell: powershell
         run: |
-          ./tests/client_unicode_recovery_test.ps1
           ./tests/client_identity_test.ps1
           ./tests/client_setup_ui_test.ps1
           ./tests/client_setup_form_test.ps1
+      - name: Fast Unicode and fixed-flow regressions (inert adapter only)
+        shell: powershell
+        run: |
+          $failures=@()
+          New-Item -ItemType Directory native/out -Force | Out-Null
+          [IO.File]::WriteAllText((Join-Path $pwd 'native/out/version.dll'),'INERT EARLY FIXTURE ONLY; pinned build follows')
+          foreach($test in @('client_unicode_recovery_test.ps1','client_setup_flow_test.ps1','client_fixed_flow_test.ps1')) {
+            try { & (Join-Path ./tests $test) } catch { Write-Host ($_ | Out-String); $failures+=$test }
+          }
+          Remove-Item native/out/version.dll -Force
+          if($failures.Count){throw ('Early fixture failures: '+($failures -join ', '))}
       - name: Build exact pinned candidate inside disposable WSL1
         shell: powershell
         run: |

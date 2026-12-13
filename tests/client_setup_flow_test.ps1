@@ -51,7 +51,7 @@ try {
     Invoke-MoonSetup -Action Install -ServerId $server -ShortcutPath $shortcut
     Check (Test-Path $shortcut) 'Controller failed to create real COM shortcut'
     $link=(New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
-    Check ($link.Arguments.Contains((Join-Path $game 'moon-client-launch.ps1'))) 'Shortcut does not point at installed launcher'
+    Check ($link.Arguments.Contains((Join-Path $game 'moon-client-launch.ps1'))) ('Shortcut does not point at installed launcher; actual='+$link.Arguments+'; expected='+(Join-Path $game 'moon-client-launch.ps1'))
     Check (-not $link.Arguments.Contains($script:MoonPackageRoot)) 'Shortcut depends on extracted package'
     Check ($link.Arguments -notmatch '(?i)password|token|ticket') 'Credential-shaped shortcut argument'
     Invoke-MoonSetup -Action Shortcut -ServerId $other -ShortcutPath $shortcut
