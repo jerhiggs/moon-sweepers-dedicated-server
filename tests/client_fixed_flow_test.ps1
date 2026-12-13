@@ -3,12 +3,23 @@ $ErrorActionPreference='Stop'
 Import-Module Microsoft.PowerShell.Utility,Microsoft.PowerShell.Management
 . (Join-Path $PSScriptRoot '../installer/client-setup.ps1') -LibraryOnly
 function Check($c,$m){if(-not $c){throw $m}}
+Add-Type @'
+using System;using System.Text;using System.Runtime.InteropServices;
+public static class FixedPaths {
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern uint GetLongPathName(string p,StringBuilder b,uint n);
+ public static string Canonical(string p){var b=new StringBuilder(32768);var n=GetLongPathName(p,b,32768);if(n==0||n>=32768)throw new System.ComponentModel.Win32Exception();return b.ToString();}
+}
+'@
+
 $package=$script:MoonPackageRoot
 $root=Join-Path $env:TEMP ("Fixed Player's "+[char]0x00e9+' '+[Guid]::NewGuid().ToString('N'))
 $global:FGame=Join-Path $root 'steamapps/common/MoonSweepers'
 $global:FSteam=Join-Path $root 'steam.exe'
 $global:FStarted=0;$global:FArguments=''
 New-Item -ItemType Directory $global:FGame -Force | Out-Null
+$root=[FixedPaths]::Canonical($root)
+$global:FGame=Join-Path $root 'steamapps/common/MoonSweepers'
+$global:FSteam=Join-Path $root 'steam.exe'
 foreach($f in @($global:FSteam,(Join-Path $global:FGame 'MoonSweepers.exe'),(Join-Path $global:FGame 'GameAssembly.dll'))){[IO.File]::WriteAllText($f,'INERT FIXTURE; NEVER EXECUTED')}
 [IO.File]::WriteAllText((Join-Path $root 'steamapps/appmanifest_5335510.acf'),'"appid" "5335510" "installdir" "MoonSweepers"')
 $desktop=[Environment]::GetFolderPath('DesktopDirectory')
@@ -64,7 +75,9 @@ try {
  Check ($global:FStarted -eq 0) 'Install auto-started game'
  Check (Test-Path $shortcut) 'Desktop shortcut missing'
  $link=(New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
- Check ($link.Arguments.Contains($launcher)) 'Shortcut does not use persistent launcher'
+ Check ($link.Arguments -match '^-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "([^"]+)" -ShowErrors$') 'Unexpected shortcut command shape'
+ $shortcutLauncher=$Matches[1]
+ Check ([FixedPaths]::Canonical($shortcutLauncher).Equals([FixedPaths]::Canonical($launcher),[StringComparison]::OrdinalIgnoreCase)) 'Shortcut points at another file'
  Check (-not $link.Arguments.Contains($package)) 'Shortcut depends on extraction'
  Check ($link.Arguments -notmatch '(?i)password|ticket|token') 'Credential-shaped argument'
  Check ((Get-Content $record -Raw | ConvertFrom-Json).server_id -eq '90299523612184587') 'Fixed default not persisted'
@@ -86,7 +99,7 @@ try {
  Move-Item -LiteralPath (Join-Path $package 'scripts') -Destination $hidden
  try {
   Check (-not (Test-Path (Join-Path $package 'scripts'))) 'Extraction scripts remain available'
-  & $launcher -GamePath $global:FGame
+  & $shortcutLauncher -GamePath $global:FGame
   Check ($global:FStarted -eq 1 -and $global:FArguments -eq '-applaunch 5335510 -moon-connect 90299523612184587') 'Persistent Join failed after extraction removed'
  } finally {Move-Item -LiteralPath $hidden -Destination (Join-Path $package 'scripts')}
  $global:FStarted=0

@@ -106,7 +106,7 @@ function New-MoonRecovery([string]$GameDirectory,[string]$Directory,[string[]]$P
 function Read-MoonRecovery([string]$GameDirectory) {
     $journal=Join-Path $GameDirectory '.moon-client-recovery.json'
     Assert-MoonRegular $journal
-    $pending=Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json
+    $pending=Get-Content -LiteralPath $journal -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($pending.schema -ne 2 -or $pending.game_directory -ne $GameDirectory -or $pending.manifest_sha256 -notmatch '^[A-Fa-f0-9]{64}$') { throw 'Invalid recovery identity.' }
     $base=[IO.Path]::GetFullPath((Join-Path $GameDirectory '.moon-client-backups'))
     Assert-MoonRegular $base
