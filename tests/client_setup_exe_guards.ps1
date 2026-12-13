@@ -3,7 +3,14 @@
 param([string]$Exe,[string]$Fixture)
 $ErrorActionPreference='Stop'
 Add-Type -Path (Join-Path $PSScriptRoot 'setup_limited_token.cs')
-Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+Add-Type @'
+using System;using System.Runtime.InteropServices;
+public static class SetupMouse {
+ [DllImport("user32.dll")]public static extern bool SetForegroundWindow(IntPtr h);
+ [DllImport("user32.dll")]public static extern bool SetCursorPos(int x,int y);
+ [DllImport("user32.dll")]public static extern void mouse_event(uint flags,uint x,uint y,uint data,UIntPtr extra);
+}
+'@
 $steamKey='HKCU:\Software\Valve\Steam'
 if(Test-Path $steamKey){throw 'Hosted guard fixture refuses an existing Steam registry key'}
 $root=Join-Path $Fixture 'actual GUI Steam library'
@@ -23,9 +30,13 @@ function Click-SetupButton([IntPtr]$Window,[string]$Caption,[string]$Expected) {
         if((Window-Text $h) -eq $script:ButtonCaption){$script:ButtonFound=$h};return $true
     },[IntPtr]::Zero)
     Check ($script:ButtonFound -ne [IntPtr]::Zero) ('Missing actual button '+$Caption)
-    $element=[System.Windows.Automation.AutomationElement]::FromHandle($script:ButtonFound)
-    $invoke=$element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
-    $invoke.Invoke()
+    Check ([SetupMouse]::SetForegroundWindow($Window)) 'Could not activate exact EXE window'
+    Start-Sleep -Milliseconds 150
+    $r=New-Object SetupWindows+RECT
+    Check ([SetupWindows]::GetWindowRect($script:ButtonFound,[ref]$r)) 'Button bounds unavailable'
+    Check ([SetupMouse]::SetCursorPos([int](($r.left+$r.right)/2),[int](($r.top+$r.bottom)/2))) 'Cursor positioning failed'
+    [SetupMouse]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
+    [SetupMouse]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
     $until=[DateTime]::UtcNow.AddSeconds(20);$text=''
     do {Start-Sleep -Milliseconds 150;$text=Get-ChildrenText $Window}while($text -notmatch $Expected -and [DateTime]::UtcNow -lt $until)
     Check ($text -match $Expected) ('Actual EXE guard failed: '+$Caption+' expected '+$Expected+'; observed '+$text)
@@ -82,6 +93,7 @@ try {
     if($p -and -not $p.HasExited){Stop-Process -Id $p.Id -Force}
     if(Test-Path $steamKey){Remove-Item $steamKey -Recurse -Force}
 }
+
 
 
 

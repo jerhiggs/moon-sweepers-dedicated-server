@@ -1,4 +1,4 @@
-# Exact EXE-extracted payload only. Inert OS/game seams; no release bypass.
+# Source smoke and exact EXE-extracted payload fixtures. Inert OS/game seams; no release bypass.
 $ErrorActionPreference='Stop'
 Import-Module Microsoft.PowerShell.Utility,Microsoft.PowerShell.Management
 . (Join-Path $PSScriptRoot '../installer/client-setup.ps1') -LibraryOnly
@@ -107,7 +107,7 @@ try {
  Invoke-MoonSetup -Action Uninstall
  Check (-not (Test-Path $shortcut) -and -not (Test-Path $launcher) -and -not (Test-Path $record)) 'Uninstall did not restore original absence'
  Check ((Get-FileHash $save).Hash -eq $before[0] -and (Get-FileHash $settings).Hash -eq $before[1]) 'Save/settings changed'
- Write-Output 'PASS exact-extracted FIXED SERVER form install/no-auto-start/explicit-confirmed Join/persistent desktop shortcut after package removal/recover/uninstall/sentinels. Inert hash, Steam, process and identity seams; NOT licensed joining.'
+ Write-Output 'PASS FIXED SERVER form install/no-auto-start/explicit-confirmed Join/persistent desktop shortcut after package removal/recover/uninstall/sentinels. Inert hash, Steam, process and identity seams; NOT licensed joining.'
 } finally {
  if($view){$view.form.Close();$view.form.Dispose()}
  if(Test-Path $shortcut){Remove-Item $shortcut -Force}
