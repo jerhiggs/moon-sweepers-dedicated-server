@@ -140,14 +140,14 @@ function Get-MoonSteamInstall {
     [void]$libraries.Add([IO.Path]::GetFullPath($root))
     $folders=Join-Path $root 'steamapps\libraryfolders.vdf'
     if (Test-Path -LiteralPath $folders) {
-        $text=Get-Content -LiteralPath $folders -Raw
+        $text=Get-Content -LiteralPath $folders -Raw -Encoding UTF8
         foreach ($m in [regex]::Matches($text,'"path"\s+"([^"\r\n]+)"')) { [void]$libraries.Add([IO.Path]::GetFullPath($m.Groups[1].Value.Replace('\\','\'))) }
     }
     $games=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($library in $libraries) {
         $manifest=Join-Path $library 'steamapps\appmanifest_5335510.acf'
         if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) { continue }
-        $text=Get-Content -LiteralPath $manifest -Raw
+        $text=Get-Content -LiteralPath $manifest -Raw -Encoding UTF8
         if ($text -notmatch '"appid"\s+"5335510"') { throw 'Invalid Steam app manifest.' }
         $match=[regex]::Match($text,'"installdir"\s+"([^"\r\n]+)"')
         if (-not $match.Success -or $match.Groups[1].Value -match '[\\/:]' -or $match.Groups[1].Value -in @('.','..')) { throw 'Invalid Steam install directory.' }
