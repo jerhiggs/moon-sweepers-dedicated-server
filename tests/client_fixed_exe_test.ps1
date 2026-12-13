@@ -17,7 +17,7 @@ $evidence=Join-Path (Split-Path $PSScriptRoot) '.private/windows-exe'
 $sourceExe=Join-Path $evidence 'MoonSweepers-FixedServer-Setup.exe'
 $exe=Join-Path $root 'exact-candidate.exe';Copy-Item $sourceExe $exe
 $exeHash=(Get-FileHash $exe).Hash
-$key='HKCU:\Software\Valve\Steam';$p=$null;$shortcut=$null
+$key='HKCU:\Software\Valve\Steam';$p=$null;$shortcut=$null;$child=$null
 $oldModulePath=$env:PSModulePath;$oldFixture=$env:MOON_FIXTURE_ROOT
 if(Test-Path $key){throw 'Refusing existing real Steam registry'}
 $expected='90299526920311819'
@@ -106,11 +106,17 @@ try {
  $result=[ordered]@{commit=$env:GITHUB_SHA;exe_sha256=$exeHash.ToLower();embedded_id=$expected;actual_exe_gui_install=$true;explicit_join_and_cancel=$true;actual_desktop_lnk_after_exe_and_extraction_removed=$true;foreign_dll_refused=$true;recover_and_uninstall=$true;sentinels_unchanged=$true;mock_boundaries=@('inert GameAssembly hash','inert adapter-module observation');native_game_or_multiplayer_validated=$false}
  $result | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $evidence 'fixed-join-result.json') -Encoding UTF8
  Write-Output ('PASS EXACT FIXED EXE AND REAL DESKTOP LINK '+($result | ConvertTo-Json -Compress -Depth 4))
+} catch {
+ Write-Host ('ORIGINAL FIXTURE FAILURE: '+($_ | Out-String))
+ foreach($w in @(Get-SetupWindows)){Write-Host ($w.title+': '+(Get-ChildrenText $w.handle))}
+ Write-Host ('Recorded fixture launches: '+(@(Launches) -join '; '))
+ throw
 } finally {
+ if($child -and -not $child.HasExited){& taskkill.exe /PID $child.Id /T /F | Out-Null}
  if($p -and -not $p.HasExited){& taskkill.exe /PID $p.Id /T /F | Out-Null}
  Stop-InertGame
  $env:PSModulePath=$oldModulePath;$env:MOON_FIXTURE_ROOT=$oldFixture
  if(Test-Path $key){Remove-Item $key -Recurse -Force}
  if($shortcut -and (Test-Path $shortcut)){Remove-Item $shortcut -Force}
- Remove-Item $root -Recurse -Force
+ Remove-Item $root -Recurse -Force -ErrorAction Continue
 }
