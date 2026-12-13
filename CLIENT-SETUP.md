@@ -17,12 +17,16 @@ and the bundled MinHook/HDE notices. This package adds no new license to third-p
 3. Open the EXE normally — **not Run as administrator**. No SDK, compiler, runtime
    download, manual PowerShell command, restart, or logout is needed. It uses Windows'
    built-in Windows PowerShell 5.1 and .NET Framework Windows Forms automatically.
-4. Click **Detect Steam**, check the registered location, and enter the current server ID
-   from your host. The prefilled ID is only a snapshot and may change after a server restart.
+4. Click **Detect Steam** and check the registered location. The default profile is
+   **Jeremy’s Moon Sweepers**, with automatic discovery at
+   `https://moonsweepers.nocreepers.net/v1/server`. No numeric ID is needed.
 5. Click **Install + shortcut**. Read the result. No game starts automatically.
-6. When ready, use the desktop **Join Moon Sweepers** shortcut or click **Join now...**
-   and explicitly confirm. The setup Join button saves the displayed ID first. Later,
-   **Update shortcut** changes the target used by the desktop shortcut.
+6. When ready, use the desktop **Join Jeremy’s Moon Sweepers** shortcut or click
+   **Join now...** and explicitly confirm. Both paths fetch fresh server details every
+   time. The shortcut remains functional after deleting the downloaded EXE and its
+   temporary extraction. A server-ID change does not require reinstalling.
+   Offline, stale, invalid or unavailable discovery produces an error without launching
+   an old ID. An advanced manual-ID option is explicitly opt-in, never an outage fallback.
 7. Enter the server password only in the adapter's private prompt. It is not embedded in
    this installer, the shortcut, arguments, release notes, or configuration.
 
@@ -58,5 +62,11 @@ script override or test-fixture bypass is present in the executable.
 
 Hosted Windows tests use inert filesystem/process fixtures, NOT a licensed game session.
 Their results never establish player login, admission, joining, or multiplayer correctness.
+The exact-EXE automatic-join fixture uses external test-only PowerShell module shims
+for the inert GameAssembly identity and adapter-module observation. Real UI events,
+registry discovery, desktop identity, filesystem transactions, shortcut execution, TLS,
+HTTP transport and response validation are exercised without changing packaged bytes.
+Disposable runner-only hosts/trust changes simulate rotation and errors at the fixed
+origin; they are never installed on players' PCs or production hosts.
 Publication requires the exact source commit, exact tested EXE/checksum, independent review,
 redistribution permission, and download/readback verification of a GitHub prerelease.

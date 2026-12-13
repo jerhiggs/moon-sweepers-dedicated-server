@@ -36,6 +36,13 @@ function Requests {if($state -and (Test-Path (Join-Path $state.root 'requests.js
 function Stop-InertGame {
  Get-CimInstance Win32_Process -Filter "Name='MoonSweepers.exe'"|Where-Object {$_.ExecutablePath -eq (Join-Path $game 'MoonSweepers.exe')}|ForEach-Object{Stop-Process -Id $_.ProcessId -Force}
 }
+function Set-JoinMode([string]$Mode) {
+ if(-not $state.process){Restart-LookupListener $state}
+ if(-not $state.cert){$state.cert=Import-Certificate -FilePath (Join-Path $state.root 'cert.pem') -CertStoreLocation Cert:\LocalMachine\Root}
+ if($Mode -eq 'TLS') {Remove-Item ('Cert:\LocalMachine\Root\'+$state.cert.Thumbprint) -Force;$state.cert=$null;Set-LookupMode $state 'A'}
+ elseif($Mode -eq 'offline'){Stop-Process -Id $state.process.Id -Force;$state.process=$null}
+ else{Set-LookupMode $state $Mode}
+}
 function Join-Gui([IntPtr]$Window) {
  Click $Window 'Join now...'
  $confirm=Wait-Window '^Confirm Join$'
@@ -83,13 +90,14 @@ try {
   Set-LookupMode $state $pair[0];$before=@(Launches).Count
   Join-Gui $window;Assert-Launch $pair[1] $before;Wait-Status $window ('joining '+$pair[1]);Stop-InertGame
  }
- $negativeModes=@('503','stale','future','wrong-app','wrong-build','wrong-id','not-ready','oversized','oversized-stream','malformed','html','redirect','timeout','slow-body')
+ $negativeModes=@('503','stale','future','wrong-app','wrong-build','wrong-id','not-ready','oversized','oversized-stream','malformed','html','redirect','timeout','slow-body','TLS','offline')
  foreach($mode in $negativeModes) {
-  Set-LookupMode $state $mode;$before=@(Launches).Count;$requestsBefore=@(Requests).Count
+  Set-JoinMode $mode;$before=@(Launches).Count;$requestsBefore=@(Requests).Count
   Join-Gui $window
-  $until=[DateTime]::UtcNow.AddSeconds(15);while(@(Requests).Count -eq $requestsBefore -and [DateTime]::UtcNow -lt $until){Start-Sleep -Milliseconds 100}
+  $expectedRequests=1;if($mode -in @('TLS','offline')){$expectedRequests=0}
+  $until=[DateTime]::UtcNow.AddSeconds(15);while($expectedRequests -and @(Requests).Count -eq $requestsBefore -and [DateTime]::UtcNow -lt $until){Start-Sleep -Milliseconds 100}
   Wait-Status $window 'unavailable.*No saved server ID was used'
-  Check (@(Launches).Count -eq $before -and @(Requests).Count -eq $requestsBefore+1) ('EXE failed closed for '+$mode)
+  Check (@(Launches).Count -eq $before -and @(Requests).Count -eq $requestsBefore+$expectedRequests) ('EXE failed closed for '+$mode)
  }
  [void][SetupWindows]::PostMessage($window,0x10,[IntPtr]::Zero,[IntPtr]::Zero)
  Check ($p.WaitForExit(15000) -and $p.ExitCode -eq 0) 'EXE close failed';$p=$null
@@ -99,7 +107,7 @@ try {
  $invoke=Join-Path $root 'click-shortcut.ps1'
  [IO.File]::WriteAllText($invoke,('Start-Process -FilePath '''+$shortcut.Replace("'","''")+''' -Wait'))
  foreach($mode in @('A','B')+$negativeModes) {
-  Set-LookupMode $state $mode;$before=@(Launches).Count;$requestsBefore=@(Requests).Count
+  Set-JoinMode $mode;$before=@(Launches).Count;$requestsBefore=@(Requests).Count
   $child=Get-Process -Id ([SetupLimitedToken]::Start("$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe",('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$invoke+'"')))
   if($mode -in @('A','B')) {
    $id='90071992547422265';if($mode -eq 'B'){$id='90071992547464241'}
@@ -112,7 +120,8 @@ try {
    Check ($child.WaitForExit(15000)) 'Shortcut refusal did not close'
    Check (@(Launches).Count -eq $before) ('Shortcut used stale ID for '+$mode)
   }
-  Check (@(Requests).Count -eq $requestsBefore+1) ('Shortcut did not fetch afresh '+$mode)
+  $expectedRequests=1;if($mode -in @('TLS','offline')){$expectedRequests=0}
+  Check (@(Requests).Count -eq $requestsBefore+$expectedRequests) ('Shortcut did not fetch afresh '+$mode)
  }
  Check ((Get-FileHash $save).Hash -eq $saveHash) 'Synthetic newer save changed'
  $requests=@(Get-Content (Join-Path $state.root 'requests.jsonl')|ForEach-Object{$_|ConvertFrom-Json})

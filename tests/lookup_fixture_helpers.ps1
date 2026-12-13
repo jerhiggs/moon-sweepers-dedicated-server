@@ -24,6 +24,14 @@ function Set-LookupMode($State,[string]$Mode) {
  $target=Join-Path $State.root 'mode.txt';$temp=Join-Path $State.root 'mode.new'
  [IO.File]::WriteAllText($temp,$Mode);Move-Item $temp $target -Force
 }
+function Restart-LookupListener($State) {
+ $python=(Get-Command python.exe).Source
+ Remove-Item (Join-Path $State.root 'ready.txt') -ErrorAction SilentlyContinue
+ $State.process=Start-Process $python -ArgumentList ('"'+(Join-Path $PSScriptRoot 'lookup_fixture.py')+'" --root "'+$State.root+'"') -PassThru -WindowStyle Hidden -RedirectStandardError (Join-Path $State.root 'restart-stderr.txt')
+ $until=[DateTime]::UtcNow.AddSeconds(15)
+ while(-not(Test-Path (Join-Path $State.root 'ready.txt')) -and [DateTime]::UtcNow -lt $until){Start-Sleep -Milliseconds 100}
+ if(-not(Test-Path (Join-Path $State.root 'ready.txt'))){throw 'Fixture listener restart failed'}
+}
 function Stop-LookupFixture($State) {
  if(-not $State){return}
  if($State.process -and -not $State.process.HasExited){Stop-Process -Id $State.process.Id -Force}
