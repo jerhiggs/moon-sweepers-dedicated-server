@@ -45,4 +45,92 @@ function Invoke-MoonSetup {
     }
     Invoke-MoonSetupEngine -Action $Action -GamePath $registered.game -ServerId $ServerId -ShortcutPath $ShortcutPath
 }
+function New-MoonSetupWindow {
+    Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+    [Windows.Forms.Application]::EnableVisualStyles()
+    $form=New-Object Windows.Forms.Form
+    $form.Text='Moon Sweepers Client Setup - private candidate'
+    $form.ClientSize=New-Object Drawing.Size(760,550)
+    $form.StartPosition='CenterScreen';$form.FormBorderStyle='FixedDialog';$form.MaximizeBox=$false
+    $form.Font=New-Object Drawing.Font('Segoe UI',10)
+    $heading=New-Object Windows.Forms.Label
+    $heading.SetBounds(20,16,720,60)
+    $heading.Text="Install the client adapter for your licensed Moon Sweepers 1.0.7 (build 27085255).`r`nPrivate candidate: licensed multiplayer has NOT been validated."
+    $form.Controls.Add($heading)
+    $path=New-Object Windows.Forms.TextBox
+    $path.SetBounds(20,87,720,30);$path.ReadOnly=$true;$path.Text='Detect Steam to check your registered game.'
+    $form.Controls.Add($path)
+    $label=New-Object Windows.Forms.Label
+    $label.SetBounds(20,132,710,22);$label.Text='Server ID (snapshot only; ask your host after a server restart):'
+    $form.Controls.Add($label)
+    $server=New-Object Windows.Forms.TextBox
+    $server.SetBounds(20,159,330,30);$server.MaxLength=17;$server.Text='90299467260829707'
+    $form.Controls.Add($server)
+    $notice=New-Object Windows.Forms.Label
+    $notice.SetBounds(20,204,720,58)
+    $notice.Text="Install creates a desktop Join shortcut; it does not start the game.`r`nYour password is prompted privately by the game adapter. Never enter it here."
+    $form.Controls.Add($notice)
+    $status=New-Object Windows.Forms.TextBox
+    $status.SetBounds(20,358,720,126);$status.Multiline=$true;$status.ReadOnly=$true;$status.ScrollBars='Vertical'
+    $status.Text='No game starts automatically. Saves and Steam Cloud settings are never changed by setup. Close Moon Sweepers normally before any action.'
+    $form.Controls.Add($status)
+    $footer=New-Object Windows.Forms.Label
+    $footer.SetBounds(20,497,720,45)
+    $footer.Text='Recover finishes an interrupted rollback. Uninstall undoes the latest install/upgrade; repeat to undo older owned versions. Backups are retained. Keep this EXE for maintenance.'
+    $form.Controls.Add($footer)
+    $view=[pscustomobject]@{form=$form;path=$path;server=$server;status=$status;buttons=@();busy=$false}
+    $captions=@('Detect Steam','Install + shortcut','Update shortcut','Join now...','Recover','Uninstall / undo')
+    $actions=@('Detect','Install','Shortcut','Launch','Recover','Uninstall')
+    for ($i=0;$i -lt $captions.Count;$i++) {
+        $button=New-Object Windows.Forms.Button
+        $button.SetBounds((20+($i%3)*245),(276+[int][Math]::Floor($i/3)*38),230,32)
+        $button.Text=$captions[$i];$button.Tag=$actions[$i]
+        $button.Add_Click({param($sender,$eventArgs)
+            if ($view.busy) {return}
+            $view.busy=$true
+            foreach($b in $view.buttons){$b.Enabled=$false}
+            $view.status.ForeColor=[Drawing.Color]::Black
+            $view.status.Text='Working. Do not close setup until the action completes.'
+            $view.form.Refresh()
+            try {
+                $action=[string]$sender.Tag
+                if ($action -eq 'Detect') {
+                    Assert-MoonSetupUser
+                    $registered=Get-MoonSetupGame
+                    $view.path.Text=$registered.game
+                    $view.status.Text='Registered Steam game found. Install checks the exact supported game hash and refuses an active game or foreign adapter.'
+                } elseif ($action -eq 'Launch') {
+                    $choice=[Windows.Forms.MessageBox]::Show($view.form,'Update your shortcut to the displayed server ID and start Moon Sweepers now? The game may update its own saves during play. Setup never changes saves.','Confirm Join',[Windows.Forms.MessageBoxButtons]::YesNo,[Windows.Forms.MessageBoxIcon]::Question,[Windows.Forms.MessageBoxDefaultButton]::Button2)
+                    if ($choice -eq [Windows.Forms.DialogResult]::Yes) {
+                        $null=Invoke-MoonSetup -Action Shortcut -ServerId $view.server.Text
+                        $view.status.Text=(@(Invoke-MoonSetup -Action Launch -Consent) -join "`r`n")
+                    } else {$view.status.Text='Join cancelled. No game started and no target changed.'}
+                } elseif ($action -in @('Install','Shortcut')) {
+                    $view.status.Text=(@(Invoke-MoonSetup -Action $action -ServerId $view.server.Text) -join "`r`n")
+                } else {
+                    $view.status.Text=(@(Invoke-MoonSetup -Action $action) -join "`r`n")
+                }
+            } catch {
+                $view.status.ForeColor=[Drawing.Color]::DarkRed
+                $view.status.Text=('Action failed: '+$_.Exception.Message+"`r`nIf an interrupted transaction is reported, use Recover before retrying. For access denied, move the game using Steam to a writable library; do not run setup as another administrator.")
+            } finally {
+                $view.busy=$false
+                foreach($b in $view.buttons){$b.Enabled=$true}
+            }
+        }.GetNewClosure())
+        $view.buttons+= $button;$form.Controls.Add($button)
+    }
+    $form.Add_FormClosing({param($sender,$e) if($view.busy){$e.Cancel=$true}}.GetNewClosure())
+    return $view
+}
 if ($LibraryOnly) { return }
+try {
+    $view=New-MoonSetupWindow
+    [void]$view.form.ShowDialog()
+    $view.form.Dispose()
+} catch {
+    # Bootstrap also surfaces a nonzero PowerShell exit; never hide failure in a console.
+    try { Add-Type -AssemblyName System.Windows.Forms; [void][Windows.Forms.MessageBox]::Show($_.Exception.Message,'Moon Sweepers setup failed') } catch {}
+    exit 1
+}
+
