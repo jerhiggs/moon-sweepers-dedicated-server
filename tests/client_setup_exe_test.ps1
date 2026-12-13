@@ -14,10 +14,23 @@ public static class SetupWindows {
  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h,IntPtr dc,uint f);
  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h,out RECT r);
+ [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+ [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
+ [DllImport("user32.dll")] public static extern void mouse_event(uint flags,uint x,uint y,uint data,UIntPtr extra);
  public struct RECT { public int left,top,right,bottom; }
 }
 '@
 function Check($c,$m) { if(-not $c){throw $m} }
+function Invoke-SetupMouse([IntPtr]$Window,[IntPtr]$Button) {
+ # Actual input helper adapted from fixed-lane committed fixture2254a0a.
+ Check ([SetupWindows]::SetForegroundWindow($Window)) 'Could not activate exact EXE window'
+ Start-Sleep -Milliseconds 150
+ $r=New-Object SetupWindows+RECT
+ Check ([SetupWindows]::GetWindowRect($Button,[ref]$r)) 'Button bounds unavailable'
+ Check ([SetupWindows]::SetCursorPos([int](($r.left+$r.right)/2),[int](($r.top+$r.bottom)/2))) 'Cursor positioning failed'
+ [SetupWindows]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
+ [SetupWindows]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
+}
 function Window-Text([IntPtr]$h) { $s=New-Object Text.StringBuilder 4096;[void][SetupWindows]::GetWindowText($h,$s,4096);$s.ToString() }
 function Get-SetupWindows([int]$ProcessId=0) {
     $script:FoundWindows=New-Object Collections.ArrayList

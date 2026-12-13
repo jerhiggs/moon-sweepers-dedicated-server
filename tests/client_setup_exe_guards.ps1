@@ -22,7 +22,7 @@ function Click-SetupButton([IntPtr]$Window,[string]$Caption,[string]$Expected) {
         if((Window-Text $h) -eq $script:ButtonCaption){$script:ButtonFound=$h};return $true
     },[IntPtr]::Zero)
     Check ($script:ButtonFound -ne [IntPtr]::Zero) ('Missing actual button '+$Caption)
-    [void][SetupWindows]::PostMessage($script:ButtonFound,0xF5,[IntPtr]::Zero,[IntPtr]::Zero)
+    Invoke-SetupMouse $Window $script:ButtonFound
     $until=[DateTime]::UtcNow.AddSeconds(20);$text=''
     do {Start-Sleep -Milliseconds 150;$text=Get-ChildrenText $Window}while($text -notmatch $Expected -and [DateTime]::UtcNow -lt $until)
     Check ($text -match $Expected) ('Actual EXE guard failed: '+$Caption+' expected '+$Expected+'; observed '+$text)

@@ -8,29 +8,19 @@ $root=Join-Path $env:TEMP ('moon-transport-'+[Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory $root|Out-Null
 $state=$null;$count=0
 try {
- # Actual approved public endpoint, trusted system TLS and production transport.
- $live=Get-MoonLookupResponse
+ # Isolate live-origin DNS/ServicePoint state from the later hosts-file fixture.
+ # .NET Framework caches its own DNS entries even after the OS cache is flushed.
+ $liveScript=Join-Path $root 'live-lookup.ps1'
+ [IO.File]::WriteAllText($liveScript,('. '''+$Helper.Replace("'","''")+'''; Get-MoonLookupResponse'))
+ $live=((& powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $liveScript)|Out-String).Trim()
+ Check ($LASTEXITCODE -eq 0) 'Live production transport failed'
  $id=ConvertFrom-MoonLookup $live
  Write-Output ('LIVE CLIENT LOOKUP '+$live)
  Check ($id -match '^[0-9]{17}$') 'Live integration did not return an ID'
  $state=Start-LookupFixture $root
  foreach($pair in @(@('A','90071992547422265'),@('B','90071992547464241'))) {
   Set-LookupMode $state $pair[0]
-  try{Check ((Resolve-MoonServer) -eq $pair[1]) ('TLS rotation '+$pair[0])}catch{
-   Write-Output ('FIXTURE DNS '+([Net.Dns]::GetHostAddresses('moonsweepers.nocreepers.net') -join ','))
-   if(Test-Path (Join-Path $state.root 'requests.jsonl')){Write-Output (Get-Content (Join-Path $state.root 'requests.jsonl') -Raw)}
-   Write-Output (Get-Content (Join-Path $state.root 'stderr.txt') -Raw)
-   Write-Output ('NET SECURITY PROTOCOL '+[Net.ServicePointManager]::SecurityProtocol)
-   $diagnosticHandler=[Net.Http.HttpClientHandler]::new();$diagnosticHandler.UseProxy=$false
-   $diagnosticClient=[Net.Http.HttpClient]::new($diagnosticHandler);$diagnosticClient.Timeout=[TimeSpan]::FromSeconds(9)
-   $diagnosticClient.DefaultRequestHeaders.UserAgent.ParseAdd('MoonSweepersJoin/1.0')
-   try{$r=$diagnosticClient.GetAsync('https://moonsweepers.nocreepers.net/v1/server').GetAwaiter().GetResult();Write-Output ('NET DIAGNOSTIC '+$r.StatusCode+' '+$r.Content.ReadAsStringAsync().GetAwaiter().GetResult())}catch{Write-Output ('NET DIAGNOSTIC ERROR '+$_.Exception.ToString())}finally{$diagnosticClient.Dispose()}
-   $probe=Join-Path $state.root 'fresh-process.ps1'
-   [IO.File]::WriteAllText($probe,('. '''+$Helper.Replace("'","''")+'''; Get-MoonLookupResponse'))
-   & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $probe
-   Write-Output ('FRESH TRANSPORT PROCESS EXIT '+$LASTEXITCODE)
-   throw
-  }
+  Check ((Resolve-MoonServer) -eq $pair[1]) ('TLS rotation '+$pair[0])
   $count++
  }
  foreach($mode in @('503','redirect','stale','future','wrong-app','wrong-build','wrong-id','not-ready','malformed','oversized','oversized-stream','html','timeout','slow-body')) {

@@ -24,7 +24,7 @@ function Click([IntPtr]$Window,[string]$Caption) {
  $script:FoundButton=[IntPtr]::Zero;$script:Caption=$Caption
  [void][SetupWindows]::EnumChildWindows($Window,{param($h,$l) if((Window-Text $h) -eq $script:Caption){$script:FoundButton=$h};return $true},[IntPtr]::Zero)
  Check ($script:FoundButton -ne [IntPtr]::Zero) ('Button missing '+$Caption)
- [void][SetupWindows]::PostMessage($script:FoundButton,0xF5,[IntPtr]::Zero,[IntPtr]::Zero)
+ Invoke-SetupMouse $Window $script:FoundButton
 }
 function Wait-Status([IntPtr]$Window,[string]$Pattern) {
  $until=[DateTime]::UtcNow.AddSeconds(20)
