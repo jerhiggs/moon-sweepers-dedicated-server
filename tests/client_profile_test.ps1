@@ -27,6 +27,13 @@ try{
   & $installer -GamePath $game -ServerId '90299467260829707' -ShortcutPath $old
   $oldHash=(Get-FileHash $old).Hash;$oldRecord=(Get-FileHash (Join-Path $game 'moon-client-install.json')).Hash
   $oldBytes=[IO.File]::ReadAllBytes($old)
+  # Same executable/arguments do not grant ownership of modified shortcut metadata.
+  $edited=(New-Object -ComObject WScript.Shell).CreateShortcut($old)
+  $edited.Description='USER MODIFIED';$edited.Save()
+  $editedHash=(Get-FileHash $old).Hash
+  $refused=$false;try{& $installer -GamePath $game -Action Shortcut -Profile jeremy}catch{$refused=$_.Exception.Message -match 'changed'}
+  Check ($refused -and (Get-FileHash $old).Hash -eq $editedHash -and (Get-FileHash (Join-Path $game 'moon-client-install.json')).Hash -eq $oldRecord) 'Modified same-path shortcut was silently adopted'
+  [IO.File]::WriteAllBytes($old,$oldBytes)
   [IO.File]::WriteAllText($new,'FOREIGN SHORTCUT')
   $refused=$false;try{& $installer -GamePath $game -Profile jeremy -ShortcutPath $new}catch{$refused=$_.Exception.Message -match 'occupied'}
   Check ($refused -and [IO.File]::ReadAllText($new) -eq 'FOREIGN SHORTCUT' -and (Get-FileHash $old).Hash -eq $oldHash) 'Foreign destination shortcut was not preserved'
