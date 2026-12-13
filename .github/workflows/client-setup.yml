@@ -1,0 +1,22 @@
+name: Client setup EXE checks
+on:
+  push:
+    branches: [feat/client-setup-exe]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: client-setup-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows-exe:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Setup controller and actual form tests
+        shell: powershell
+        run: |
+          ./tests/client_setup_ui_test.ps1
+          ./tests/client_setup_form_test.ps1
+      # No binary artifacts or releases: redistribution permission unresolved.
