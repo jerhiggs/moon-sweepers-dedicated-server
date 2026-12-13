@@ -156,3 +156,122 @@ function Get-MoonSteamInstall {
     if ($games.Count -ne 1) { throw 'Cannot uniquely locate the registered Steam game. Do not launch a copied game path.' }
     return [pscustomobject]@{steam=$steam;game=@($games)[0]}
 }
+# Fixed-profile discovery is data only: never execute or import remote content.
+# Deliberately avoid ConvertFrom-Json: duplicate keys and date coercion vary by PS.
+function ConvertFrom-MoonLookup([string]$Json,[DateTimeOffset]$Now=[DateTimeOffset]::UtcNow) {
+    try {
+        $utf8=[Text.UTF8Encoding]::new($false,$true)
+        if ([string]::IsNullOrEmpty($Json) -or $utf8.GetByteCount($Json) -gt 4096) { throw 'Invalid lookup size.' }
+        # Anchored flat JSON grammar. No escaped keys/strings, nested values, BOM,
+        # non-JSON whitespace, trailing tokens or Unicode lookalike digits.
+        $ws='[ \t\r\n]*'
+        $primitive='(?:"[0-9TZ:+.\-]*"|true|false|null|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+\-]?[0-9]+)?)'
+        $member='"(?<key>[a-z_]+)"'+$ws+':'+$ws+'(?<value>'+$primitive+')'
+        $pattern='\A'+$ws+'\{'+$ws+$member+'(?:'+$ws+','+$ws+$member+')*'+$ws+'\}'+$ws+'\z'
+        $match=[regex]::Match($Json,$pattern,[Text.RegularExpressions.RegexOptions]::CultureInvariant,[TimeSpan]::FromMilliseconds(100))
+        if (-not $match.Success -or $match.Groups['key'].Captures.Count -ne 7) { throw 'Invalid lookup object.' }
+        $keys=@('schema_version','ready','server_id','app_id','build_id','observed_at','expires_at')
+        $values=@{}
+        for ($i=0;$i -lt 7;$i++) {
+            $key=$match.Groups['key'].Captures[$i].Value
+            if ($key -cnotin $keys -or $values.ContainsKey($key)) { throw 'Invalid lookup members.' }
+            $values[$key]=$match.Groups['value'].Captures[$i].Value
+        }
+        if ($values.schema_version -cne '1' -or $values.ready -cne 'true' -or $values.app_id -cne '"5335510"' -or $values.build_id -cne '"27085255"') { throw 'Invalid lookup identity.' }
+        if ($values.server_id -cnotmatch '\A"[0-9]{17}"\z') { throw 'Invalid server ID token.' }
+        $server=$values.server_id.Substring(1,17)
+        $id=[uint64]::Parse($server,[Globalization.CultureInfo]::InvariantCulture)
+        if (($id -shr 56) -ne 1 -or (($id -shr 52) -band 15) -ne 4 -or ($id -band [uint64]4294967295) -eq 0) { throw 'Invalid anonymous Steam game server.' }
+        $formats=[string[]]@("yyyy-MM-dd'T'HH:mm:ss'Z'","yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'","yyyy-MM-dd'T'HH:mm:sszzz","yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz")
+        $styles=[Globalization.DateTimeStyles]::AssumeUniversal -bor [Globalization.DateTimeStyles]::AdjustToUniversal
+        $dates=@{}
+        foreach ($key in @('observed_at','expires_at')) {
+            $token=$values[$key]
+            if ($token -cnotmatch '\A"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,7})?(?:Z|\+00:00)"\z') { throw 'Invalid UTC timestamp token.' }
+            $parsed=[DateTimeOffset]::MinValue
+            if (-not [DateTimeOffset]::TryParseExact($token.Substring(1,$token.Length-2),$formats,[Globalization.CultureInfo]::InvariantCulture,$styles,[ref]$parsed)) { throw 'Invalid UTC timestamp.' }
+            $dates[$key]=$parsed
+        }
+        if ($dates.observed_at -lt $Now.AddSeconds(-120) -or $dates.observed_at -gt $Now.AddSeconds(5) -or
+            $dates.expires_at -le $Now -or $dates.expires_at -le $dates.observed_at -or $dates.expires_at -gt $dates.observed_at.AddSeconds(120)) { throw 'Lookup is not fresh.' }
+        return $server
+    } catch {
+        throw 'Jeremy''s Moon Sweepers is unavailable or its server details could not be verified. Please try again shortly. No saved server ID was used.'
+    }
+}
+
+function Get-MoonLookupResponse {
+    # One deadline covers headers, stream acquisition and every read. Reserve one
+    # second of the ten-second contract for validation/cancellation/disposal.
+    $timer=[Diagnostics.Stopwatch]::StartNew()
+    $deadlineMs=9000
+    $handler=$null;$client=$null;$request=$null;$response=$null;$stream=$null;$cancel=$null
+    try {
+        Add-Type -AssemblyName System.Net.Http -ErrorAction Stop
+        $cancel=[Threading.CancellationTokenSource]::new()
+        $cancel.CancelAfter($deadlineMs)
+        $wait={
+            param([Threading.Tasks.Task]$Task)
+            $remaining=$deadlineMs-$timer.ElapsedMilliseconds
+            if ($remaining -le 0 -or -not $Task.Wait([int]$remaining) -or $timer.ElapsedMilliseconds -ge $deadlineMs) { throw 'Lookup deadline exceeded.' }
+        }
+        $handler=[Net.Http.HttpClientHandler]::new()
+        $handler.AllowAutoRedirect=$false
+        $handler.UseCookies=$false
+        $handler.UseDefaultCredentials=$false
+        $handler.Credentials=$null
+        $handler.UseProxy=$false
+        $handler.AutomaticDecompression=[Net.DecompressionMethods]::None
+        $client=[Net.Http.HttpClient]::new($handler,$true)
+        $client.Timeout=[TimeSpan]::FromMilliseconds($deadlineMs)
+        $request=[Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Get,'https://moonsweepers.nocreepers.net/v1/server')
+        $request.Headers.Accept.Add([Net.Http.Headers.MediaTypeWithQualityHeaderValue]::new('application/json'))
+        $cache=[Net.Http.Headers.CacheControlHeaderValue]::new()
+        $cache.NoCache=$true
+        $cache.NoStore=$true
+        $request.Headers.CacheControl=$cache
+        $sendTask=$client.SendAsync($request,[Net.Http.HttpCompletionOption]::ResponseHeadersRead,$cancel.Token)
+        & $wait $sendTask
+        $response=$sendTask.GetAwaiter().GetResult()
+        if ([int]$response.StatusCode -ne 200 -or $null -eq $response.Content -or $null -eq $response.Content.Headers.ContentType -or
+            $response.Content.Headers.ContentType.MediaType -cne 'application/json' -or $response.Content.Headers.ContentLength -gt 4096) { throw 'Invalid lookup response.' }
+        # The no-token ReadAsStreamAsync overload is required by .NET Framework
+        # 4.8; its task is still bounded by Wait and client disposal on timeout.
+        $streamTask=$response.Content.ReadAsStreamAsync()
+        & $wait $streamTask
+        $stream=$streamTask.GetAwaiter().GetResult()
+        $buffer=[byte[]]::new(4097)
+        $used=0
+        while ($used -lt $buffer.Length) {
+            $readTask=$stream.ReadAsync($buffer,$used,$buffer.Length-$used,$cancel.Token)
+            & $wait $readTask
+            $read=$readTask.GetAwaiter().GetResult()
+            if ($read -eq 0) { break }
+            $used+=$read
+        }
+        if ($used -gt 4096) { throw 'Lookup response is too large.' }
+        $raw=([Text.UTF8Encoding]::new($false,$true)).GetString($buffer,0,$used)
+        $null=ConvertFrom-MoonLookup -Json $raw
+        if ($timer.ElapsedMilliseconds -ge $deadlineMs) { throw 'Lookup deadline exceeded.' }
+        return $raw
+    } catch {
+        # Do not surface HTTP exception details, response bodies or remote HTML.
+        throw 'Jeremy''s Moon Sweepers is unavailable or its server details could not be verified. Please try again shortly. No saved server ID was used.'
+    } finally {
+        if ($null -ne $cancel) { try { $cancel.Cancel() } catch {} }
+        foreach ($resource in @($stream,$response,$request,$client,$handler,$cancel)) {
+            if ($null -ne $resource) { try { $resource.Dispose() } catch {} }
+        }
+        $timer.Stop()
+    }
+}
+
+function Resolve-MoonServer {
+    try {
+        # Always fetch again, then independently recheck freshness at point of use.
+        $json=Get-MoonLookupResponse
+        return ConvertFrom-MoonLookup -Json $json
+    } catch {
+        throw 'Jeremy''s Moon Sweepers is unavailable or its server details could not be verified. Please try again shortly. No saved server ID was used.'
+    }
+}

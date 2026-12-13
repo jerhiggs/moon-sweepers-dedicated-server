@@ -30,7 +30,7 @@ function Click-SetupButton([IntPtr]$Window,[string]$Caption,[string]$Expected) {
 function Wait-SetupGui {
     $until=[DateTime]::UtcNow.AddSeconds(30);$w=@()
     do {Start-Sleep -Milliseconds 200;$w=@(Get-SetupWindows | Where-Object {$_.title -match 'private candidate'})}while($w.Count -eq 0 -and [DateTime]::UtcNow -lt $until)
-    Check ($w.Count -eq 1) 'Restricted-token EXE did not show exactly one GUI'
+    Check ($w.Count -eq 1) ('Restricted-token EXE did not show exactly one GUI. Observed: '+(@(Get-SetupWindows | ForEach-Object {$_.title+': '+(Get-ChildrenText $_.handle)}) -join '; '))
     return $w[0].handle
 }
 try {

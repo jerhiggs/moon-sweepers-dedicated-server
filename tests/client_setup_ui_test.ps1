@@ -39,6 +39,11 @@ Check ($refused -and $null -eq $global:SetupCalled) 'Join requires explicit cons
 Invoke-MoonSetup -Action Launch -Consent
 Check ($global:SetupCalled[0] -eq 'Launch' -and -not $global:SetupCalled[2]) 'Join must use saved target without command-line credentials'
 Write-Output 'PASS literal ID validation and explicit launch consent'
+function Invoke-MoonSetupEngine { param($Action,$GamePath,$ServerId,$ShortcutPath,$Profile) $global:SetupCalled=@($Action,$GamePath,$ServerId,$ShortcutPath,$Profile) }
+Invoke-MoonSetup -Action Install -Profile jeremy
+Check ($global:SetupCalled[4] -eq 'jeremy' -and -not $global:SetupCalled[2]) 'Automatic profile must install without a numeric snapshot'
+Write-Output 'PASS persistent automatic profile routing'
+
 
 
 

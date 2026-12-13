@@ -15,26 +15,28 @@ function Get-MoonSetupGame {
     }
 }
 function Invoke-MoonSetupEngine {
-    param($Action,$GamePath,$ServerId,$ShortcutPath)
+    param($Action,$GamePath,$ServerId,$ShortcutPath,$Profile)
     $args=@{Action=$Action;GamePath=$GamePath}
     if ($ServerId) {$args.ServerId=$ServerId}
     if ($ShortcutPath) {$args.ShortcutPath=$ShortcutPath}
+    if ($Profile) {$args.Profile=$Profile}
     & (Join-Path $script:MoonPackageRoot 'scripts/install-client.ps1') @args
 }
 function Invoke-MoonSetup {
-    param([ValidateSet('Install','Shortcut','Recover','Uninstall','Launch')][string]$Action,[string]$ServerId='',[string]$ShortcutPath='',[switch]$Consent)
+    param([ValidateSet('Install','Shortcut','Recover','Uninstall','Launch')][string]$Action,[string]$ServerId='',[string]$ShortcutPath='',[switch]$Consent,[ValidateSet('','jeremy')][string]$Profile='')
     if ($Action -eq 'Launch' -and -not $Consent) { throw 'Joining requires explicit consent.' }
     if ($Action -in @('Install','Shortcut')) {
-        if ($ServerId -notmatch '^\d{17}$' -or (([UInt64]::Parse($ServerId) -shr 52) -band 15) -notin 3,4) { throw 'Enter the current 17-digit server ID supplied by your host. This is not a password.' }
+        if ($Profile -eq 'jeremy' -and $ServerId) {throw 'Choose automatic profile or explicit manual ID, not both.'}
+        if ($Profile -ne 'jeremy' -and ($ServerId -notmatch '^\d{17}$' -or (([UInt64]::Parse($ServerId) -shr 52) -band 15) -notin 3,4)) { throw 'Enter the current 17-digit server ID supplied by your host. This is not a password.' }
     } elseif ($ServerId) { throw 'Save the target with Update shortcut first; joining uses the saved target.' }
     Assert-MoonSetupUser
     Assert-MoonClosed
     $registered=Get-MoonSetupGame
-    if ($Action -in @('Install','Shortcut','Launch')) {
+    if ($Action -in @('Install','Shortcut')) {
         $hash=(Get-FileHash -LiteralPath (Join-Path $registered.game 'GameAssembly.dll') -Algorithm SHA256).Hash
         if ($hash -ne 'F76BD4F373CCE1A0CBFD9776AEC62C4CC3F81DB83AA64F4F889023C014744E59') { throw 'Unsupported game version. This candidate requires the licensed Moon Sweepers 1.0.7 build 27085255. No installation files were changed.' }
     }
-    Invoke-MoonSetupEngine -Action $Action -GamePath $registered.game -ServerId $ServerId -ShortcutPath $ShortcutPath
+    Invoke-MoonSetupEngine -Action $Action -GamePath $registered.game -ServerId $ServerId -ShortcutPath $ShortcutPath -Profile $Profile
 }
 function New-MoonSetupWindow {
     Add-Type -AssemblyName System.Windows.Forms,System.Drawing

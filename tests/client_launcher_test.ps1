@@ -56,6 +56,14 @@ try {
  & $installedLauncher -GamePath $game
  Check ($global:LStarted -eq 1) 'Installed launcher did not use owned helper'
  $global:LStarted=0
+ $record | Add-Member join_profile 'jeremy'
+ $record | Add-Member lookup_url 'https://untrusted.invalid/v1/server'
+ $record | ConvertTo-Json | Set-Content (Join-Path $game 'moon-client-install.json')
+ $rejected=$false;try{& $installedLauncher -GamePath $game}catch{$rejected=$true}
+ Check $rejected 'Untrusted lookup profile silently used the stored numeric ID'
+ Check ($global:LStarted -eq 0) 'Untrusted profile launched Steam'
+ $record.PSObject.Properties.Remove('join_profile');$record.PSObject.Properties.Remove('lookup_url')
+ $record | ConvertTo-Json | Set-Content (Join-Path $game 'moon-client-install.json')
  # Record-bound Windows identity must fail closed outside the installing user's desktop.
  $record | Add-Member player_sid 'S-1-5-21-4294967294-4294967294-4294967294-1001'
  $record | ConvertTo-Json | Set-Content (Join-Path $game 'moon-client-install.json')
