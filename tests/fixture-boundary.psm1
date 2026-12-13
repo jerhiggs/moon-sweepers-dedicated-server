@@ -4,6 +4,7 @@ $script:RealCim=Import-Module (Join-Path $PSHOME 'Modules/CimCmdlets/CimCmdlets.
 $script:RealUtility=Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Utility/Microsoft.PowerShell.Utility.psd1') -PassThru
 $script:RealManagement=Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Management/Microsoft.PowerShell.Management.psd1') -PassThru
 $script:Cim=$script:RealCim.ExportedCmdlets['Get-CimInstance']
+$script:Json=$script:RealUtility.ExportedCmdlets['ConvertFrom-Json']
 $script:Hash=$script:RealUtility.ExportedCmdlets['Get-FileHash']
 if(-not $script:Hash){$script:Hash=$script:RealUtility.ExportedFunctions['Get-FileHash']}
 $script:Process=$script:RealManagement.ExportedCmdlets['Get-Process']
@@ -34,4 +35,9 @@ function Get-Process {
   }else{$p}
  }
 }
-Export-ModuleMember -Function Get-CimInstance,Get-FileHash,Get-Process
+function ConvertFrom-Json {
+ [CmdletBinding()]param([Parameter(ValueFromPipeline=$true)][string]$InputObject)
+ process { & $script:Json -InputObject $InputObject }
+}
+Export-ModuleMember -Function Get-CimInstance,Get-FileHash,Get-Process,ConvertFrom-Json
+

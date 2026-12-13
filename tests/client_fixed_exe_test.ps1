@@ -67,6 +67,11 @@ try {
  $modules=Join-Path $root 'modules';$module=Join-Path $modules 'CimCmdlets';New-Item -ItemType Directory $module -Force | Out-Null
  Copy-Item (Join-Path $PSScriptRoot 'fixture-boundary.psm1') (Join-Path $module 'FixtureBoundary.psm1')
  [IO.File]::WriteAllText((Join-Path $module 'CimCmdlets.psd1'),"@{RootModule='FixtureBoundary.psm1';ModuleVersion='1.0.0';FunctionsToExport=@('Get-CimInstance','Get-FileHash','Get-Process');CmdletsToExport=@();AliasesToExport=@()}")
+ # The installed launcher parses its record and checks GameAssembly BEFORE CIM.
+ # Advertise a TEST-ONLY Utility seam so that earlier check sees the inert hash too.
+ $utility=Join-Path $modules 'Microsoft.PowerShell.Utility';New-Item -ItemType Directory $utility -Force | Out-Null
+ Copy-Item (Join-Path $PSScriptRoot 'fixture-boundary.psm1') (Join-Path $utility 'FixtureBoundary.psm1')
+ [IO.File]::WriteAllText((Join-Path $utility 'Microsoft.PowerShell.Utility.psd1'),"@{RootModule='FixtureBoundary.psm1';ModuleVersion='1.0.0';FunctionsToExport=@('ConvertFrom-Json','Get-CimInstance','Get-FileHash','Get-Process');CmdletsToExport=@();AliasesToExport=@()}")
  $env:MOON_FIXTURE_ROOT=$root;$env:PSModulePath=$modules+';'+$oldModulePath
  if(-not(Get-Process explorer -ErrorAction SilentlyContinue)){Start-Process "$env:SystemRoot\explorer.exe" | Out-Null;Start-Sleep -Seconds 2}
  $prior=@(Get-ChildItem $env:TEMP -Directory -Filter 'MoonSweepers-Client-*' | ForEach-Object {$_.FullName})
@@ -120,3 +125,4 @@ try {
  if($shortcut -and (Test-Path $shortcut)){Remove-Item $shortcut -Force}
  Remove-Item $root -Recurse -Force -ErrorAction Continue
 }
+
