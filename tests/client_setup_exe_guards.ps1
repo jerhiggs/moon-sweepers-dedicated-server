@@ -58,7 +58,7 @@ try {
         Start-Process "$env:SystemRoot\explorer.exe" | Out-Null
         Start-Sleep -Seconds 2
     }
-    $p=Get-Process -Id ([SetupLimitedToken]::Start($Exe))
+    $p=Get-Process -Id ([SetupLimitedToken]::Start($Exe));$null=$p.Handle
     $window=Wait-SetupGui
     Click-SetupButton $window 'Detect Steam' 'Steam/game discovery failed'
     New-Item $steamKey -Force | Out-Null
@@ -93,6 +93,7 @@ try {
     if($p -and -not $p.HasExited){Stop-Process -Id $p.Id -Force}
     if(Test-Path $steamKey){Remove-Item $steamKey -Recurse -Force}
 }
+
 
 
 

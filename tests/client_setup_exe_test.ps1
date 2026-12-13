@@ -1,4 +1,5 @@
 # Actual executable + exact extracted payload tests. No game or Steam account used.
+param([switch]$LibraryOnly)
 $ErrorActionPreference='Stop'
 Import-Module Microsoft.PowerShell.Utility,Microsoft.PowerShell.Management
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
@@ -13,6 +14,8 @@ public static class SetupWindows {
  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h,IntPtr dc,uint f);
  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h,out RECT r);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr SendMessageTimeout(IntPtr h,uint m,UIntPtr w,StringBuilder s,uint flags,uint timeout,out UIntPtr result);
+ public static string ControlText(IntPtr h){var s=new StringBuilder(4096);UIntPtr result;if(SendMessageTimeout(h,13,(UIntPtr)4096,s,3,2000,out result)==IntPtr.Zero)return "[live-control-read-failed]";return s.ToString();}
  public struct RECT { public int left,top,right,bottom; }
 }
 '@
@@ -24,7 +27,7 @@ function Get-SetupWindows([int]$ProcessId=0) {
     [void][SetupWindows]::EnumWindows({param($h,$p)
         [uint32]$owner=0;[void][SetupWindows]::GetWindowThreadProcessId($h,[ref]$owner)
         $text=Window-Text $h
-        if (($script:SearchPid -eq 0 -or $owner -eq $script:SearchPid) -and $text -match 'Moon Sweepers') {
+        if (($script:SearchPid -eq 0 -or $owner -eq $script:SearchPid) -and $text -match 'Moon Sweepers|^Confirm Join$') {
             [void]$script:FoundWindows.Add([pscustomobject]@{handle=$h;title=$text;pid=$owner})
         };return $true
     },[IntPtr]::Zero)
@@ -32,7 +35,7 @@ function Get-SetupWindows([int]$ProcessId=0) {
 }
 function Get-ChildrenText([IntPtr]$h) {
     $script:ChildTexts=New-Object Collections.ArrayList
-    [void][SetupWindows]::EnumChildWindows($h,{param($c,$p) $t=Window-Text $c;if($t){[void]$script:ChildTexts.Add($t)};return $true},[IntPtr]::Zero)
+    [void][SetupWindows]::EnumChildWindows($h,{param($c,$p) $t=[SetupWindows]::ControlText($c);if($t){[void]$script:ChildTexts.Add($t)};return $true},[IntPtr]::Zero)
     return ($script:ChildTexts -join ' | ')
 }
 function Run-Setup([string]$File,[string]$Arguments,[bool]$ExpectFailure=$false) {
@@ -55,6 +58,7 @@ function Run-Setup([string]$File,[string]$Arguments,[bool]$ExpectFailure=$false)
         return ($messages -join '; ')
     } finally {if(-not $p.HasExited){& taskkill.exe /PID $p.Id /T /F | Out-Null}}
 }
+if($LibraryOnly){return}
 $repo=Split-Path -Parent $PSScriptRoot
 $evidence=Join-Path $repo '.private/windows-exe'
 $exe=Join-Path $evidence 'MoonSweepers-FixedServer-Setup.exe'
@@ -137,5 +141,6 @@ try {
     $result | ConvertTo-Json | Set-Content (Join-Path $evidence 'windows-result.json') -Encoding UTF8
     $result | ConvertTo-Json
 } finally {Remove-Item $fixture -Recurse -Force}
+
 
 

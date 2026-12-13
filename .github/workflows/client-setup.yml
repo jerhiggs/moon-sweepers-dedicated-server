@@ -44,6 +44,9 @@ jobs:
           New-Item -ItemType Directory native/out -Force | Out-Null
           wsl -d MoonSetup -- bash "$linux/scripts/build-client-setup-ci.sh" "$linux"
           if($LASTEXITCODE -ne 0){throw 'Pinned Linux build failed'}
+      - name: Execute exact fixed EXE install Join and persistent desktop link
+        shell: powershell
+        run: ./tests/client_fixed_exe_test.ps1
       - name: Execute real EXE and extracted transactional fixtures
         shell: powershell
         run: |
@@ -66,5 +69,7 @@ jobs:
           path: |
             .private/windows-exe/actual-setup-ui.png
             .private/windows-exe/windows-result.json
+            .private/windows-exe/fixed-join-result.json
       # No EXE/DLL artifacts or releases: redistribution permission unresolved.
+
 
