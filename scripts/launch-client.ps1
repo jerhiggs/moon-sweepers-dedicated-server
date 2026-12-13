@@ -28,6 +28,7 @@ try {
         if (-not $record.helper_sha256 -or (Get-FileHash -LiteralPath $helper -Algorithm SHA256).Hash -ne $record.helper_sha256) { throw 'Client helper changed; reinstall the candidate.' }
     }
     . $helper
+    if ($record.PSObject.Properties['player_sid']) { Assert-MoonRecordedIdentity ([string]$record.player_sid) }
     Assert-MoonClosed
     $registered=Get-MoonSteamInstall
     if (-not $gameDirectory.Equals($registered.game,[StringComparison]::OrdinalIgnoreCase)) { throw 'Selected path is not the registered Steam installation. Copied-client launching is refused.' }

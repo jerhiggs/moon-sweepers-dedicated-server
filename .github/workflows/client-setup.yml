@@ -17,6 +17,7 @@ jobs:
       - name: Setup controller and actual form tests
         shell: powershell
         run: |
+          ./tests/client_identity_test.ps1
           ./tests/client_setup_ui_test.ps1
           ./tests/client_setup_form_test.ps1
       - name: Build exact pinned candidate inside disposable WSL1

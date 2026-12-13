@@ -1,5 +1,22 @@
 # Filesystem-only transactional backup/restore helpers. No game or Steam calls.
 Set-StrictMode -Version 2
+function Get-MoonPlayerIdentity {
+    $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal=New-Object Security.Principal.WindowsPrincipal($identity)
+    $session=(Get-Process -Id $PID).SessionId
+    $owners=@(Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" -ErrorAction Stop | Where-Object {$_.SessionId -eq $session} | ForEach-Object {
+        $owner=Invoke-CimMethod -InputObject $_ -MethodName GetOwnerSid -ErrorAction Stop
+        if ($owner.ReturnValue -eq 0) { $owner.Sid }
+    })
+    return [pscustomobject]@{sid=$identity.User.Value;elevated=$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator);session=$session;ownerMatches=($owners.Count -gt 0 -and @($owners | Where-Object {$_ -ne $identity.User.Value}).Count -eq 0)}
+}
+function Assert-MoonRecordedIdentity([string]$OwnerSid) {
+    $who=Get-MoonPlayerIdentity
+    if ($who.sid -ne $OwnerSid -or $who.elevated -or $who.session -eq 0 -or -not $who.ownerMatches) {
+        throw 'Join from the installing player''s normal Windows desktop, not as administrator, another account, or a service. No game was started.'
+    }
+}
+
 function Get-MoonHash([string]$Path) {
     if (Test-Path -LiteralPath $Path -PathType Leaf) { return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash }
     return $null

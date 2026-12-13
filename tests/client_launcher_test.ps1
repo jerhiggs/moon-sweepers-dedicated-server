@@ -55,6 +55,14 @@ try {
  & $installedLauncher -GamePath $game
  Check ($global:LStarted -eq 1) 'Installed launcher did not use owned helper'
  $global:LStarted=0
+ # Record-bound Windows identity must fail closed outside the installing user's desktop.
+ $record | Add-Member player_sid 'S-1-5-21-4294967294-4294967294-4294967294-1001'
+ $record | ConvertTo-Json | Set-Content (Join-Path $game 'moon-client-install.json')
+ $rejected=$false;try{& $installedLauncher -GamePath $game}catch{$rejected=$true}
+ Check $rejected 'Installed shortcut ignored recorded player identity'
+ Check ($global:LStarted -eq 0) 'Wrong-account shortcut started Steam'
+ $record.PSObject.Properties.Remove('player_sid')
+ $record | ConvertTo-Json | Set-Content (Join-Path $game 'moon-client-install.json')
  $global:LUnknown=$true
  $rejected=$false;try{& $launcher -GamePath $game}catch{$rejected=$true};Check $rejected 'Unknown actual launch path reported verified'
  Write-Output 'PASS launcher selected/actual path, loaded adapter, active game, unknown hash guards (fixtures only)'

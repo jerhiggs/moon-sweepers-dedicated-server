@@ -29,6 +29,10 @@ $dll=Join-Path $game 'version.dll';$record=Join-Path $game 'moon-client-install.
 try {
     & $installer -GamePath $game -NoDesktopShortcut
     $installed=(Get-FileHash -LiteralPath $dll).Hash
+    if ($env:OS -eq 'Windows_NT') {
+        $identityRecord=Get-Content $record -Raw | ConvertFrom-Json
+        Check ($identityRecord.player_sid -eq [Security.Principal.WindowsIdentity]::GetCurrent().User.Value) 'Installer omitted the recorded Windows owner SID'
+    }
     # Inject a write-time restore failure: retry must remain possible.
     function Remove-Item {
       param($LiteralPath,[switch]$Recurse,[switch]$Force)

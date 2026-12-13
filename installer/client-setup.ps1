@@ -3,16 +3,7 @@ $ErrorActionPreference='Stop'
 Set-StrictMode -Version 2
 $script:MoonPackageRoot=Split-Path -Parent $PSScriptRoot
 . (Join-Path $script:MoonPackageRoot 'scripts/client-transaction.ps1')
-function Get-MoonSetupIdentity {
-    $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
-    $principal=New-Object Security.Principal.WindowsPrincipal($identity)
-    $session=(Get-Process -Id $PID).SessionId
-    $owners=@(Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" -ErrorAction Stop | Where-Object {$_.SessionId -eq $session} | ForEach-Object {
-        $owner=Invoke-CimMethod -InputObject $_ -MethodName GetOwnerSid -ErrorAction Stop
-        if ($owner.ReturnValue -eq 0) { $owner.Sid }
-    })
-    return [pscustomobject]@{elevated=$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator);session=$session;ownerMatches=($owners.Count -gt 0 -and @($owners | Where-Object {$_ -ne $identity.User.Value}).Count -eq 0)}
-}
+function Get-MoonSetupIdentity { return Get-MoonPlayerIdentity }
 function Assert-MoonSetupUser {
     $who=Get-MoonSetupIdentity
     if ($who.elevated) { throw 'Do not run this setup as administrator. Close it and open it normally from your own Windows desktop. Alternate administrator accounts would use the wrong Steam registration and desktop.' }
