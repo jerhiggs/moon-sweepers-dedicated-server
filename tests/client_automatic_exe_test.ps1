@@ -123,7 +123,7 @@ try {
  Remove-Item $exe
  # ShellExecute the actual .lnk under the same restricted player, not a reconstructed launch.
  $invoke=Join-Path $root 'click-shortcut.ps1'
- [IO.File]::WriteAllText($invoke,('$launch=Start-Process -FilePath '''+$shortcut.Replace("'","''")+''' -PassThru; $launch.WaitForExit(); exit $launch.ExitCode'))
+ [IO.File]::WriteAllText($invoke,('$ErrorActionPreference=''Stop''; $launch=Start-Process -FilePath '''+$shortcut.Replace("'","''")+''' -PassThru; $launch.WaitForExit(); exit $launch.ExitCode'),[Text.Encoding]::Unicode)
  foreach($mode in @('A','B')+$negativeModes) {
   Set-JoinMode $mode;$before=@(Launches).Count;$requestsBefore=@(Requests).Count
   $child=Get-Process -Id ([SetupLimitedToken]::Start("$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe",('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$invoke+'"')))
