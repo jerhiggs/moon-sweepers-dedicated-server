@@ -1,7 +1,7 @@
 name: Source and candidate checks
 on:
   push:
-    branches: [feat/moonsweepers-1.0.7]
+    branches: [feat/moonsweepers-1.0.7, feat/client-setup-exe]
   pull_request:
   workflow_dispatch:
 permissions:

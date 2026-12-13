@@ -36,7 +36,8 @@ function Get-ChildrenText([IntPtr]$h) {
     return ($script:ChildTexts -join ' | ')
 }
 function Run-Setup([string]$File,[string]$Arguments,[bool]$ExpectFailure=$false) {
-    $p=Start-Process -FilePath $File -ArgumentList $Arguments -PassThru
+    if($Arguments){$p=Start-Process -FilePath $File -ArgumentList $Arguments -PassThru}
+    else{$p=Start-Process -FilePath $File -PassThru}
     $messages=New-Object Collections.ArrayList
     try {
         $until=[DateTime]::UtcNow.AddSeconds(45)
@@ -52,7 +53,7 @@ function Run-Setup([string]$File,[string]$Arguments,[bool]$ExpectFailure=$false)
         if ($ExpectFailure) {Check ($p.ExitCode -ne 0) 'Expected setup refusal'}
         else {Check ($p.ExitCode -eq 0) ('EXE failed: '+($messages -join '; '))}
         return ($messages -join '; ')
-    } finally {if(-not $p.HasExited){Stop-Process -Id $p.Id -Force}}
+    } finally {if(-not $p.HasExited){& taskkill.exe /PID $p.Id /T /F | Out-Null}}
 }
 $repo=Split-Path -Parent $PSScriptRoot
 $evidence=Join-Path $repo '.private/windows-exe'
@@ -68,7 +69,10 @@ $save=Join-Path $fixture 'SAVE-SENTINEL.moon';$settings=Join-Path $fixture 'clou
 [IO.File]::WriteAllText($settings,'synthetic cloud settings DO NOT CHANGE')
 $before=@((Get-FileHash $save).Hash,(Get-FileHash $settings).Hash)
 try {
+    $priorTemp=@(Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter 'MoonSweepers-Client-*' | ForEach-Object {$_.Name})
     $null=Run-Setup $exe '--verify-only'
+    $afterTemp=@(Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter 'MoonSweepers-Client-*' | ForEach-Object {$_.Name})
+    Check (-not @($afterTemp | Where-Object {$_ -notin $priorTemp}).Count) 'Verification left extracted payload behind'
     $extract=Join-Path $fixture ("Player's "+[char]0x00e9+' space')
     $null=Run-Setup $exe ('--extract-to "'+$extract+'"')
     # RUNNER_TEMP may contain an 8.3 parent; avoid relative-path substring arithmetic.
@@ -112,10 +116,12 @@ try {
         try {$captured=[SetupWindows]::PrintWindow($w.handle,$dc,2)} finally {$graphics.ReleaseHdc($dc);$graphics.Dispose()}
         Check $captured 'PrintWindow failed; screenshot not fabricated'
         $bitmap.Save((Join-Path $evidence 'actual-setup-ui.png'),[Drawing.Imaging.ImageFormat]::Png);$bitmap.Dispose()
+        $failure=Run-Setup $exe '' $true
+        Check ($failure -match 'already open') 'Concurrent executable did not visibly refuse'
         [void][SetupWindows]::PostMessage($w.handle,0x10,[IntPtr]::Zero,[IntPtr]::Zero)
         Check ($p.WaitForExit(15000)) 'GUI did not close cleanly'
         Check ($p.ExitCode -eq 0) 'GUI child exit failed'
-    } finally {if(-not $p.HasExited){Stop-Process -Id $p.Id -Force}}
+    } finally {if(-not $p.HasExited){& taskkill.exe /PID $p.Id /T /F | Out-Null}}
     & (Join-Path $PSScriptRoot 'client_setup_exe_guards.ps1') -Exe $exe -Fixture $fixture
     # Run baseline engine suites AGAIN against exact extracted payload, not source-only.
     $testdir=Join-Path $extract 'tests';New-Item -ItemType Directory $testdir | Out-Null
