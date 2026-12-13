@@ -3,6 +3,7 @@
 param([string]$Exe,[string]$Fixture)
 $ErrorActionPreference='Stop'
 Add-Type -Path (Join-Path $PSScriptRoot 'setup_limited_token.cs')
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 $steamKey='HKCU:\Software\Valve\Steam'
 if(Test-Path $steamKey){throw 'Hosted guard fixture refuses an existing Steam registry key'}
 $root=Join-Path $Fixture 'actual GUI Steam library'
@@ -22,7 +23,9 @@ function Click-SetupButton([IntPtr]$Window,[string]$Caption,[string]$Expected) {
         if((Window-Text $h) -eq $script:ButtonCaption){$script:ButtonFound=$h};return $true
     },[IntPtr]::Zero)
     Check ($script:ButtonFound -ne [IntPtr]::Zero) ('Missing actual button '+$Caption)
-    [void][SetupWindows]::PostMessage($script:ButtonFound,0xF5,[IntPtr]::Zero,[IntPtr]::Zero)
+    $element=[System.Windows.Automation.AutomationElement]::FromHandle($script:ButtonFound)
+    $invoke=$element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+    $invoke.Invoke()
     $until=[DateTime]::UtcNow.AddSeconds(20);$text=''
     do {Start-Sleep -Milliseconds 150;$text=Get-ChildrenText $Window}while($text -notmatch $Expected -and [DateTime]::UtcNow -lt $until)
     Check ($text -match $Expected) ('Actual EXE guard failed: '+$Caption+' expected '+$Expected+'; observed '+$text)
@@ -79,5 +82,6 @@ try {
     if($p -and -not $p.HasExited){Stop-Process -Id $p.Id -Force}
     if(Test-Path $steamKey){Remove-Item $steamKey -Recurse -Force}
 }
+
 
 
