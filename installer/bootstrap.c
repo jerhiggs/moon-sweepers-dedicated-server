@@ -173,6 +173,8 @@ static BOOL normalize_root(const WCHAR *input, WCHAR *out) {
     /* Local, drive-absolute paths only: no network, device namespace or ADS. */
     if (!((out[0] >= L'A' && out[0] <= L'Z') || (out[0] >= L'a' && out[0] <= L'z')) ||
         out[1] != L':' || out[2] != L'\\') return FALSE;
+    WCHAR volume[4] = {out[0], L':', L'\\', 0};
+    if (GetDriveTypeW(volume) != DRIVE_FIXED) return FALSE;
     if (length > 3 && out[length - 1] == L'\\') out[--length] = L'\0';
     if (length <= 3) return FALSE;
     start = 3;
@@ -244,7 +246,13 @@ static BOOL create_workspace(Workspace *work, const WCHAR *requested) {
     }
     work->dir_created[0] = TRUE;
     work->dirs[0] = lock_directory(work->root, work->descriptor);
-    return valid_handle(work->dirs[0]);
+    if (!valid_handle(work->dirs[0])) return FALSE;
+    /* A drive letter alone is not locality: mapped SMB paths have no reparse bit.
+     * A volume GUID resolved from the locked root establishes a local backing volume. */
+    WCHAR resolved[PATH_CAP];
+    const WCHAR *prefix = L"\\\\?\\Volume{";
+    DWORD length = GetFinalPathNameByHandleW(work->dirs[0], resolved, PATH_CAP, VOLUME_NAME_GUID);
+    return length && length < PATH_CAP && wcsncmp(resolved, prefix, wcslen(prefix)) == 0;
 }
 
 static BOOL same_file(const BY_HANDLE_FILE_INFORMATION *a, const BY_HANDLE_FILE_INFORMATION *b) {
@@ -332,7 +340,7 @@ static BOOL launch_gui(Workspace *work, DWORD *exit_code) {
                         NULL, work->root, &startup, &process)) return FALSE;
     CloseHandle(process.hThread);
     ok = WaitForSingleObject(process.hProcess, INFINITE) == WAIT_OBJECT_0 &&
-         GetExitCodeProcess(process.hProcess, exit_code);
+         GetExitCodeProcess(process.hProcess, exit_code) && *exit_code == 0;
     CloseHandle(process.hProcess);
     return ok;
 }
@@ -412,7 +420,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
         exit_code = 0;
         keep = extract_to != NULL;
     } else if (!launch_gui(&work, &exit_code)) {
-        error = L"Cannot run or wait for built-in Windows PowerShell. Windows 10/11 with Windows PowerShell 5.1 is required.";
+        error = L"The Windows setup interface could not start or exited with an error. Built-in Windows PowerShell 5.1 and Windows Forms are required. Security policy may block execution; do not disable protection. No successful installation is implied.";
         goto done;
     }
     success = TRUE;

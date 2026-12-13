@@ -32,7 +32,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Python policy tests and shell syntax
         run: |
-          python3 -m unittest discover -s tests -p 'test_*.py' -v
+          # Setup packaging tests need the pinned adapter/compiler; client-setup.yml runs them.
+          python3 -m unittest discover -s tests -p 'test_import.py' -v
+          python3 -m unittest discover -s tests -p 'test_runtime_checks.py' -v
           bash -n container/server/entrypoint
       - name: Build explicit server target (no game files)
         run: docker build --target server -f Dockerfile.server -t moon-ci:${{ github.sha }} .

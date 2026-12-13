@@ -71,7 +71,10 @@ try {
     $null=Run-Setup $exe '--verify-only'
     $extract=Join-Path $fixture ("Player's "+[char]0x00e9+' space')
     $null=Run-Setup $exe ('--extract-to "'+$extract+'"')
-    $names=@(Get-ChildItem $extract -Recurse -File | ForEach-Object {$_.FullName.Substring($extract.Length+1).Replace('\','/')})
+    # RUNNER_TEMP may contain an 8.3 parent; avoid relative-path substring arithmetic.
+    Push-Location -LiteralPath $extract
+    try {$names=@(Get-ChildItem -Recurse -File | ForEach-Object {(Resolve-Path -LiteralPath $_.FullName -Relative).Substring(2).Replace('\','/')})}
+    finally {Pop-Location}
     Check ($names.Count -eq 8) 'Unexpected executable payload member count'
     Check (-not (Compare-Object $names @($manifest.payload.name))) ('Executable payload allowlist differs: '+((Compare-Object $names @($manifest.payload.name)) | ConvertTo-Json -Compress))
     foreach($item in $manifest.payload){Check ((Get-FileHash (Join-Path $extract $item.name)).Hash -eq $item.sha256) ('Extracted hash mismatch: '+$item.name)}

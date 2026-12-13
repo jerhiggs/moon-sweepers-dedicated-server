@@ -37,6 +37,8 @@ jobs:
         shell: powershell
         run: |
           ./tests/client_installer_test.ps1
+          & ./.private/windows-exe/bootstrap-policy-test.exe
+          if($LASTEXITCODE -ne 0){throw 'Bootstrap native policy test failed'}
           ./tests/client_setup_exe_test.ps1
           ./tests/client_steam_discovery_test.ps1
           ./tests/client_transaction_test.ps1

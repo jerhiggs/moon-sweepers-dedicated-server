@@ -22,6 +22,8 @@ cp native/*.c native/*.h native/*.S native/*.def .private/native-build/host/
 printf '%s  %s\n' faf712666c95ba33695a41e2bd94d6f02e47473866bf8073f5b68794f7ff563b native/out/version.dll | sha256sum -c -
 python3 -m unittest discover -s tests -p 'test_*.py' -v
 python3 scripts/build-client-setup.py
+python3 scripts/test-bootstrap-policy.py
 mkdir -p "$1/.private/windows-exe"
 cp dist/MoonSweepers-Client-Setup.exe dist/SHA256SUMS .private/client-setup/payload-manifest.json "$1/.private/windows-exe/"
 cp native/out/version.dll "$1/native/out/version.dll"
+cp .private/windows-exe/bootstrap-policy-test.exe "$1/.private/windows-exe/"

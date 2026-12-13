@@ -1,13 +1,19 @@
 # Filesystem-only transactional backup/restore helpers. No game or Steam calls.
 Set-StrictMode -Version 2
+function Get-MoonDesktopOwners([int]$Session) {
+    Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" -ErrorAction Stop | Where-Object {$_.SessionId -eq $Session} | ForEach-Object {
+        $owner=Invoke-CimMethod -InputObject $_ -MethodName GetOwnerSid -ErrorAction Stop
+        if ($owner.ReturnValue -ne 0 -or -not $owner.Sid -or $owner.Sid -notmatch '^S-\d-(\d+-)*\d+$') {
+            throw 'Cannot verify every desktop owner. Open setup from the player desktop; no identity was assumed.'
+        }
+        $owner.Sid
+    }
+}
 function Get-MoonPlayerIdentity {
     $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
     $principal=New-Object Security.Principal.WindowsPrincipal($identity)
     $session=(Get-Process -Id $PID).SessionId
-    $owners=@(Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" -ErrorAction Stop | Where-Object {$_.SessionId -eq $session} | ForEach-Object {
-        $owner=Invoke-CimMethod -InputObject $_ -MethodName GetOwnerSid -ErrorAction Stop
-        if ($owner.ReturnValue -eq 0) { $owner.Sid }
-    })
+    $owners=@(Get-MoonDesktopOwners $session)
     return [pscustomobject]@{sid=$identity.User.Value;elevated=$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator);session=$session;ownerMatches=($owners.Count -gt 0 -and @($owners | Where-Object {$_ -ne $identity.User.Value}).Count -eq 0)}
 }
 function Assert-MoonRecordedIdentity([string]$OwnerSid) {
