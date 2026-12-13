@@ -42,6 +42,7 @@ jobs:
             & powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path tests $test)
             if($LASTEXITCODE -ne 0){$failed+=$test}
           }
+          if($failed.Count){throw ('Failed exact-candidate suites: '+($failed -join ', '))}
           & ./.private/windows-exe/bootstrap-policy-test.exe
           if($LASTEXITCODE -ne 0){throw 'Bootstrap native policy test failed'}
 

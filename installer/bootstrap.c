@@ -337,7 +337,10 @@ static BOOL launch_gui(Workspace *work, DWORD *exit_code) {
     ZeroMemory(&process, sizeof(process));
     startup.cb = sizeof(startup);
     if (!CreateProcessW(powershell, command, NULL, NULL, FALSE, CREATE_NO_WINDOW,
-                        NULL, work->root, &startup, &process)) return FALSE;
+                        NULL, work->root, &startup, &process)) {
+        *exit_code = GetLastError();
+        return FALSE;
+    }
     CloseHandle(process.hThread);
     ok = WaitForSingleObject(process.hProcess, INFINITE) == WAIT_OBJECT_0 &&
          GetExitCodeProcess(process.hProcess, exit_code) && *exit_code == 0;
@@ -391,6 +394,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     Workspace work;
     BOOL verify_only = FALSE, keep = FALSE, success = FALSE;
     const WCHAR *extract_to = NULL, *error = NULL;
+    WCHAR child_error[512];
     DWORD exit_code = 1;
     HANDLE instance_mutex = NULL;
     BOOL owns_mutex = FALSE;
@@ -430,7 +434,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
         exit_code = 0;
         keep = extract_to != NULL;
     } else if (!launch_gui(&work, &exit_code)) {
-        error = L"The Windows setup interface could not start or exited with an error. Built-in Windows PowerShell 5.1 and Windows Forms are required. Security policy may block execution; do not disable protection. No successful installation is implied.";
+        StringCchPrintfW(child_error, COUNT_OF(child_error), L"The Windows setup interface could not start or exited with an error (Windows status 0x%08lX). Built-in Windows PowerShell 5.1 and Windows Forms are required. Security policy may block execution; do not disable protection. No successful installation is implied.", exit_code);
+        error = child_error;
         goto done;
     }
     success = TRUE;

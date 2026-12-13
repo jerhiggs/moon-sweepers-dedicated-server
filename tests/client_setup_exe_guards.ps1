@@ -57,6 +57,21 @@ try {
     $probeProcess=Get-Process -Id $probePid
     if($probeProcess.WaitForExit(15000)){Write-Output ('TOKEN PROBE EXIT '+$probeProcess.ExitCode)}else{Stop-Process -Id $probePid -Force;throw 'Token probe timed out'}
     if(Test-Path $probeResult){Write-Output ('TOKEN PROBE '+(Get-Content $probeResult -Raw))}else{Write-Output 'TOKEN PROBE never entered PowerShell'}
+    # Test nested child startup independently of extraction and native bootstrap.
+    $nested=Join-Path $Fixture 'nested-probe.ps1';$nestedResult=Join-Path $Fixture 'nested-probe.txt'
+    $nestedCode=@'
+param($Probe,$Output)
+try {
+ $ErrorActionPreference='Stop'
+ $p=Start-Process "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList ('-NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File "'+$Probe+'" "'+$Output+'"') -PassThru -Wait -WindowStyle Hidden
+ [IO.File]::AppendAllText($Output, '; nested child exit='+$p.ExitCode)
+}catch{[IO.File]::AppendAllText($Output, ($_|Out-String));exit 1}
+'@
+    [IO.File]::WriteAllText($nested,$nestedCode)
+    $nestedPid=[SetupLimitedToken]::Start("$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe",('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$nested+'" "'+$probe+'" "'+$nestedResult+'"'))
+    $nestedProcess=Get-Process -Id $nestedPid
+    if(-not $nestedProcess.WaitForExit(15000)){Stop-Process -Id $nestedPid -Force;throw 'Nested probe timeout'}
+    if(Test-Path $nestedResult){Write-Output ('NESTED TOKEN PROBE '+(Get-Content $nestedResult -Raw))}
     $p=Get-Process -Id ([SetupLimitedToken]::Start($Exe))
     $window=Wait-SetupGui
     Click-SetupButton $window 'Detect Steam' 'Steam/game discovery failed'

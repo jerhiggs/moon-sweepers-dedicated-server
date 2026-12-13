@@ -30,7 +30,7 @@ try {
   $count++
  }
  # A fresh HttpClient per lookup cannot silently reuse a previously trusted connection.
- Remove-Item ('Cert:\CurrentUser\Root\'+$state.cert.Thumbprint) -Force;$state.cert=$null
+ Remove-Item ('Cert:\LocalMachine\Root\'+$state.cert.Thumbprint) -Force;$state.cert=$null
  Set-LookupMode $state 'A'
  $failure=$null;try{$null=Resolve-MoonServer}catch{$failure=$_}
  Check ($null -ne $failure) 'Untrusted TLS certificate was accepted';$count++

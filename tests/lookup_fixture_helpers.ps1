@@ -8,7 +8,7 @@ function Start-LookupFixture([string]$Root) {
   $openssl='C:\Program Files\Git\usr\bin\openssl.exe'
   $certProcess=Start-Process $openssl -ArgumentList ('req -x509 -newkey rsa:2048 -nodes -keyout "'+(Join-Path $tls 'key.pem')+'" -out "'+(Join-Path $tls 'cert.pem')+'" -days 1 -subj /CN=moonsweepers.nocreepers.net -addext subjectAltName=DNS:moonsweepers.nocreepers.net') -PassThru -Wait -WindowStyle Hidden -RedirectStandardError (Join-Path $tls 'cert-stderr.txt')
   if($certProcess.ExitCode -ne 0){throw 'Fixture certificate generation failed'}
-  $state.cert=Import-Certificate -FilePath (Join-Path $tls 'cert.pem') -CertStoreLocation Cert:\CurrentUser\Root
+  $state.cert=Import-Certificate -FilePath (Join-Path $tls 'cert.pem') -CertStoreLocation Cert:\LocalMachine\Root
   [IO.File]::AppendAllText($hosts,"`r`n127.0.0.1 moonsweepers.nocreepers.net`r`n")
   & ipconfig.exe /flushdns | Out-Null
   [IO.File]::WriteAllText((Join-Path $tls 'mode.txt'),'A')
@@ -27,7 +27,7 @@ function Set-LookupMode($State,[string]$Mode) {
 function Stop-LookupFixture($State) {
  if(-not $State){return}
  if($State.process -and -not $State.process.HasExited){Stop-Process -Id $State.process.Id -Force}
- if($State.cert){Remove-Item ('Cert:\CurrentUser\Root\'+$State.cert.Thumbprint) -Force}
+ if($State.cert){Remove-Item ('Cert:\LocalMachine\Root\'+$State.cert.Thumbprint) -Force}
  [IO.File]::WriteAllBytes($State.hosts,$State.hostsBytes)
  & ipconfig.exe /flushdns | Out-Null
 }
