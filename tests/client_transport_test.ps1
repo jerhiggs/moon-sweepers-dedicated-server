@@ -20,9 +20,16 @@ try {
    Write-Output ('FIXTURE DNS '+([Net.Dns]::GetHostAddresses('moonsweepers.nocreepers.net') -join ','))
    if(Test-Path (Join-Path $state.root 'requests.jsonl')){Write-Output (Get-Content (Join-Path $state.root 'requests.jsonl') -Raw)}
    Write-Output (Get-Content (Join-Path $state.root 'stderr.txt') -Raw)
-   $ErrorActionPreference='Continue'
-   & curl.exe --noproxy '*' -v --connect-timeout 5 --max-time 10 https://moonsweepers.nocreepers.net/v1/server 2>&1|ForEach-Object{Write-Output $_}
-   $ErrorActionPreference='Stop';throw
+   Write-Output ('NET SECURITY PROTOCOL '+[Net.ServicePointManager]::SecurityProtocol)
+   $diagnosticHandler=[Net.Http.HttpClientHandler]::new();$diagnosticHandler.UseProxy=$false
+   $diagnosticClient=[Net.Http.HttpClient]::new($diagnosticHandler);$diagnosticClient.Timeout=[TimeSpan]::FromSeconds(9)
+   $diagnosticClient.DefaultRequestHeaders.UserAgent.ParseAdd('MoonSweepersJoin/1.0')
+   try{$r=$diagnosticClient.GetAsync('https://moonsweepers.nocreepers.net/v1/server').GetAwaiter().GetResult();Write-Output ('NET DIAGNOSTIC '+$r.StatusCode+' '+$r.Content.ReadAsStringAsync().GetAwaiter().GetResult())}catch{Write-Output ('NET DIAGNOSTIC ERROR '+$_.Exception.ToString())}finally{$diagnosticClient.Dispose()}
+   $probe=Join-Path $state.root 'fresh-process.ps1'
+   [IO.File]::WriteAllText($probe,('. '''+$Helper.Replace("'","''")+'''; Get-MoonLookupResponse'))
+   & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $probe
+   Write-Output ('FRESH TRANSPORT PROCESS EXIT '+$LASTEXITCODE)
+   throw
   }
   $count++
  }
