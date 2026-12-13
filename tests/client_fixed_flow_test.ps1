@@ -68,6 +68,12 @@ try {
  Check (-not $link.Arguments.Contains($package)) 'Shortcut depends on extraction'
  Check ($link.Arguments -notmatch '(?i)password|ticket|token') 'Credential-shaped argument'
  Check ((Get-Content $record -Raw | ConvertFrom-Json).server_id -eq '90299523612184587') 'Fixed default not persisted'
+ # A different owned shortcut location is outside this temporary candidate's support.
+ $recordBefore=(Get-FileHash $record).Hash;$linkBefore=(Get-FileHash $shortcut).Hash
+ $refused=$false
+ try{Invoke-MoonSetup -Action Install -ServerId '90299523612184587' -ShortcutPath (Join-Path $root 'different.lnk')}catch{$refused=$_.Exception.Message -match 'different shortcut location'}
+ Check $refused 'Different owned shortcut location was not refused before changes'
+ Check ((Get-FileHash $record).Hash -eq $recordBefore -and (Get-FileHash $shortcut).Hash -eq $linkBefore) 'Refusal mutated owned state'
  [FixedJoinConfirm]::Yes()
  $view.buttons[3].PerformClick()
  Check ($view.status.Text -match 'Verified registered executable') ('Explicit GUI Join failed: '+$view.status.Text)
