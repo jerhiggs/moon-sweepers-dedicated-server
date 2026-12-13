@@ -116,14 +116,14 @@ try {
     # Run baseline engine suites AGAIN against exact extracted payload, not source-only.
     $testdir=Join-Path $extract 'tests';New-Item -ItemType Directory $testdir | Out-Null
     Copy-Item (Join-Path $PSScriptRoot 'client_*test.ps1') $testdir
-    foreach($name in @('client_steam_discovery_test.ps1','client_transaction_test.ps1','client_installer_test.ps1','client_launcher_test.ps1','client_interruption_test.ps1')) {
+    foreach($name in @('client_steam_discovery_test.ps1','client_transaction_test.ps1','client_installer_test.ps1','client_launcher_test.ps1','client_interruption_test.ps1','client_identity_test.ps1','client_setup_flow_test.ps1')) {
         $args=@('-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',(Join-Path $testdir $name))
         if($name -eq 'client_interruption_test.ps1'){$args+='-FullMatrix'}
         & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" @args
         Check ($LASTEXITCODE -eq 0) ('Extracted engine suite failed: '+$name)
     }
     Check ((Get-FileHash $save).Hash -eq $before[0] -and (Get-FileHash $settings).Hash -eq $before[1]) 'Synthetic save/settings sentinel changed'
-    $result=[ordered]@{commit=$env:GITHUB_SHA;exe_sha256=(Get-FileHash $exe).Hash.ToLower();exe_bytes=(Get-Item $exe).Length;adapter_sha256=$manifest.payload[4].sha256;authenticode=[string]$signature.Status;payload_count=$names.Count;actual_exe_executed=$true;gui_observed=$true;extracted_transaction_suites=5;sentinels_unchanged=$true;multiplayer_validated=$false}
+    $result=[ordered]@{commit=$env:GITHUB_SHA;exe_sha256=(Get-FileHash $exe).Hash.ToLower();exe_bytes=(Get-Item $exe).Length;adapter_sha256=$manifest.payload[4].sha256;authenticode=[string]$signature.Status;payload_count=$names.Count;actual_exe_executed=$true;gui_observed=$true;extracted_payload_suites=7;sentinels_unchanged=$true;multiplayer_validated=$false}
     $result | ConvertTo-Json | Set-Content (Join-Path $evidence 'windows-result.json') -Encoding UTF8
     $result | ConvertTo-Json
 } finally {Remove-Item $fixture -Recurse -Force}
