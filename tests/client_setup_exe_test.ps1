@@ -14,6 +14,9 @@ public static class SetupWindows {
  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h,IntPtr dc,uint f);
  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h,out RECT r);
+ // Committed fixed-lane fixture818bc93: cross-process edits require WM_GETTEXT.
+ [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr SendMessageTimeout(IntPtr h,uint m,UIntPtr w,StringBuilder s,uint flags,uint timeout,out UIntPtr result);
+ public static string ControlText(IntPtr h){var s=new StringBuilder(4096);UIntPtr result;if(SendMessageTimeout(h,13,(UIntPtr)4096,s,3,2000,out result)==IntPtr.Zero)return "[live-control-read-failed]";return s.ToString();}
  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
  [DllImport("user32.dll")] public static extern void mouse_event(uint flags,uint x,uint y,uint data,UIntPtr extra);
@@ -46,7 +49,7 @@ function Get-SetupWindows([int]$ProcessId=0) {
 }
 function Get-ChildrenText([IntPtr]$h) {
     $script:ChildTexts=New-Object Collections.ArrayList
-    [void][SetupWindows]::EnumChildWindows($h,{param($c,$p) $t=Window-Text $c;if($t){[void]$script:ChildTexts.Add($t)};return $true},[IntPtr]::Zero)
+    [void][SetupWindows]::EnumChildWindows($h,{param($c,$p) $t=[SetupWindows]::ControlText($c);if($t){[void]$script:ChildTexts.Add($t)};return $true},[IntPtr]::Zero)
     return ($script:ChildTexts -join ' | ')
 }
 function Run-Setup([string]$File,[string]$Arguments,[bool]$ExpectFailure=$false) {
