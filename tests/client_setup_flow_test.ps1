@@ -3,6 +3,13 @@ $ErrorActionPreference='Stop'
 Import-Module Microsoft.PowerShell.Utility,Microsoft.PowerShell.Management
 . (Join-Path $PSScriptRoot '../installer/client-setup.ps1') -LibraryOnly
 function Check($c,$m){if(-not $c){throw $m}}
+Add-Type @'
+using System; using System.Text; using System.Runtime.InteropServices;
+public static class FlowPaths {
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern uint GetLongPathName(string p,StringBuilder b,uint n);
+ public static string Canonical(string p){var b=new StringBuilder(32768);if(GetLongPathName(p,b,32768)==0)throw new System.ComponentModel.Win32Exception();return b.ToString();}
+}
+'@
 function Refuses([scriptblock]$action,[string]$match) {
     $caught=$false;try{& $action}catch{$caught=$_.Exception.Message -match $match}
     Check $caught ('Expected refusal: '+$match)
@@ -51,7 +58,9 @@ try {
     Invoke-MoonSetup -Action Install -ServerId $server -ShortcutPath $shortcut
     Check (Test-Path $shortcut) 'Controller failed to create real COM shortcut'
     $link=(New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
-    Check ($link.Arguments.Contains((Join-Path $game 'moon-client-launch.ps1'))) 'Shortcut does not point at installed launcher'
+    $parsed=[regex]::Match($link.Arguments,'^-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "([^"]+)" -ShowErrors$')
+    Check $parsed.Success 'Shortcut command shape differs'
+    Check ([FlowPaths]::Canonical($parsed.Groups[1].Value) -eq [FlowPaths]::Canonical((Join-Path $game 'moon-client-launch.ps1'))) 'Shortcut does not point at installed launcher'
     Check (-not $link.Arguments.Contains($script:MoonPackageRoot)) 'Shortcut depends on extracted package'
     Check ($link.Arguments -notmatch '(?i)password|token|ticket') 'Credential-shaped shortcut argument'
     Invoke-MoonSetup -Action Shortcut -ServerId $other -ShortcutPath $shortcut
