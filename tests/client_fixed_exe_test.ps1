@@ -98,7 +98,7 @@ try {
  Check (@(Get-ChildItem $env:TEMP -Directory -Filter 'MoonSweepers-Client-*' | Where-Object {$_.FullName -notin $prior}).Count -eq 0) 'Extraction remains'
  Remove-Item $exe
  $invoke=Join-Path $root 'click-shortcut.ps1'
- [IO.File]::WriteAllText($invoke,('Start-Process -FilePath '''+$shortcut.Replace("'","''")+''' -Wait'))
+ [IO.File]::WriteAllText($invoke,('$launch=Start-Process -FilePath '''+$shortcut.Replace("'","''")+''' -PassThru; $launch.WaitForExit(); exit $launch.ExitCode'))
  $child=Get-Process -Id ([SetupLimitedToken]::Start("$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe",('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$invoke+'"')));$null=$child.Handle
  Assert-Launch 1;Check ($child.WaitForExit(15000) -and $child.ExitCode -eq 0) 'Actual desktop shortcut did not complete';Stop-InertGame
  $p=Get-Process -Id ([SetupLimitedToken]::Start($sourceExe));$null=$p.Handle
@@ -125,4 +125,5 @@ try {
  if($shortcut -and (Test-Path $shortcut)){Remove-Item $shortcut -Force}
  Remove-Item $root -Recurse -Force -ErrorAction Continue
 }
+
 
