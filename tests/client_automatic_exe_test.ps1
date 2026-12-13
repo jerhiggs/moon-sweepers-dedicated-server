@@ -75,6 +75,7 @@ try {
  if(-not(Get-Process explorer -ErrorAction SilentlyContinue)){Start-Process "$env:SystemRoot\explorer.exe"|Out-Null;Start-Sleep -Seconds 2}
  $priorTemp=@(Get-ChildItem $env:TEMP -Directory -Filter 'MoonSweepers-Client-*'|ForEach-Object{$_.FullName})
  $p=Get-Process -Id ([SetupLimitedToken]::Start($exe))
+ $null=$p.Handle
  $window=(Wait-Window 'private candidate').handle
  Click $window 'Install + shortcut';Wait-Status $window 'Reversible candidate installed'
  Check (@(Launches).Count -eq 0) 'Install automatically launched game'
@@ -109,6 +110,7 @@ try {
  foreach($mode in @('A','B')+$negativeModes) {
   Set-JoinMode $mode;$before=@(Launches).Count;$requestsBefore=@(Requests).Count
   $child=Get-Process -Id ([SetupLimitedToken]::Start("$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe",('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$invoke+'"')))
+  $null=$child.Handle
   if($mode -in @('A','B')) {
    $id='90071992547422265';if($mode -eq 'B'){$id='90071992547464241'}
    Assert-Launch $id $before

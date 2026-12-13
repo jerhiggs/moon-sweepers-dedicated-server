@@ -16,7 +16,14 @@ try {
  $state=Start-LookupFixture $root
  foreach($pair in @(@('A','90071992547422265'),@('B','90071992547464241'))) {
   Set-LookupMode $state $pair[0]
-  Check ((Resolve-MoonServer) -eq $pair[1]) ('TLS rotation '+$pair[0])
+  try{Check ((Resolve-MoonServer) -eq $pair[1]) ('TLS rotation '+$pair[0])}catch{
+   Write-Output ('FIXTURE DNS '+([Net.Dns]::GetHostAddresses('moonsweepers.nocreepers.net') -join ','))
+   if(Test-Path (Join-Path $state.root 'requests.jsonl')){Write-Output (Get-Content (Join-Path $state.root 'requests.jsonl') -Raw)}
+   Write-Output (Get-Content (Join-Path $state.root 'stderr.txt') -Raw)
+   $ErrorActionPreference='Continue'
+   & curl.exe --noproxy '*' -v --connect-timeout 5 --max-time 10 https://moonsweepers.nocreepers.net/v1/server 2>&1|ForEach-Object{Write-Output $_}
+   $ErrorActionPreference='Stop';throw
+  }
   $count++
  }
  foreach($mode in @('503','redirect','stale','future','wrong-app','wrong-build','wrong-id','not-ready','malformed','oversized','oversized-stream','html','timeout','slow-body')) {
