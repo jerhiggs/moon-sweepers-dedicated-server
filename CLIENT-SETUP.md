@@ -18,7 +18,7 @@ and the bundled MinHook/HDE notices. This package adds no new license to third-p
    download, manual PowerShell command, restart, or logout is needed. It uses Windows'
    built-in Windows PowerShell 5.1 and .NET Framework Windows Forms automatically.
 4. Click **Detect Steam** and check the registered location. The server ID is already
-   set to **90299526920311819**; leave it unchanged for this temporary fixed-server build.
+   set to **90299529284046859**; leave it unchanged for this temporary fixed-server build.
    There is NO automatic lookup or runtime HTTPS dependency. After a server restart,
    ask Jeremy for a new candidate or the new ID, then use **Update shortcut**.
 5. Click **Install + shortcut**. Read the result. No game starts automatically.

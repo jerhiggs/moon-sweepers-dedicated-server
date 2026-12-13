@@ -20,7 +20,7 @@ $exeHash=(Get-FileHash $exe).Hash
 $key='HKCU:\Software\Valve\Steam';$p=$null;$shortcut=$null;$child=$null
 $oldModulePath=$env:PSModulePath;$oldFixture=$env:MOON_FIXTURE_ROOT
 if(Test-Path $key){throw 'Refusing existing real Steam registry'}
-$expected='90299526920311819'
+$expected='90299529284046859'
 function Wait-Window([string]$Title) {
  $until=[DateTime]::UtcNow.AddSeconds(25)
  do{$ws=@(Get-SetupWindows | Where-Object {$_.title -match $Title});if($ws.Count -eq 1){return $ws[0]};Start-Sleep -Milliseconds 100}while([DateTime]::UtcNow -lt $until)

@@ -68,7 +68,7 @@ $record=Join-Path $global:FGame 'moon-client-install.json'
 $launcher=Join-Path $global:FGame 'moon-client-launch.ps1'
 try {
  $view.form.Show()
- Check ($view.server.Text -eq '90299526920311819') 'Incorrect fixed default'
+ Check ($view.server.Text -eq '90299529284046859') 'Incorrect fixed default'
  Check ($view.form.Text -match 'FIXED SERVER') 'Fixed candidate not labeled'
  $view.buttons[1].PerformClick()
  Check ($view.status.Text -match 'Reversible candidate installed') ('GUI install failed: '+$view.status.Text)
@@ -80,17 +80,17 @@ try {
  Check ([FixedPaths]::Canonical($shortcutLauncher).Equals([FixedPaths]::Canonical($launcher),[StringComparison]::OrdinalIgnoreCase)) 'Shortcut points at another file'
  Check (-not $link.Arguments.Contains($package)) 'Shortcut depends on extraction'
  Check ($link.Arguments -notmatch '(?i)password|ticket|token') 'Credential-shaped argument'
- Check ((Get-Content $record -Raw | ConvertFrom-Json).server_id -eq '90299526920311819') 'Fixed default not persisted'
+ Check ((Get-Content $record -Raw | ConvertFrom-Json).server_id -eq '90299529284046859') 'Fixed default not persisted'
  # A different owned shortcut location is outside this temporary candidate's support.
  $recordBefore=(Get-FileHash $record).Hash;$linkBefore=(Get-FileHash $shortcut).Hash
  $refused=$false
- try{Invoke-MoonSetup -Action Install -ServerId '90299526920311819' -ShortcutPath (Join-Path $root 'different.lnk')}catch{$refused=$_.Exception.Message -match 'different shortcut location'}
+ try{Invoke-MoonSetup -Action Install -ServerId '90299529284046859' -ShortcutPath (Join-Path $root 'different.lnk')}catch{$refused=$_.Exception.Message -match 'different shortcut location'}
  Check $refused 'Different owned shortcut location was not refused before changes'
  Check ((Get-FileHash $record).Hash -eq $recordBefore -and (Get-FileHash $shortcut).Hash -eq $linkBefore) 'Refusal mutated owned state'
  [FixedJoinConfirm]::Yes()
  $view.buttons[3].PerformClick()
  Check ($view.status.Text -match 'Verified registered executable') ('Explicit GUI Join failed: '+$view.status.Text)
- Check ($global:FArguments -eq '-applaunch 5335510 -moon-connect 90299526920311819') 'Wrong GUI Join target'
+ Check ($global:FArguments -eq '-applaunch 5335510 -moon-connect 90299529284046859') 'Wrong GUI Join target'
  Check ($global:FStarted -eq 1) 'Explicit Join count incorrect'
  $view.form.Close();$view.form.Dispose();$view=$null
  $global:FStarted=0
@@ -100,7 +100,7 @@ try {
  try {
   Check (-not (Test-Path (Join-Path $package 'scripts'))) 'Extraction scripts remain available'
   & $shortcutLauncher -GamePath $global:FGame
-  Check ($global:FStarted -eq 1 -and $global:FArguments -eq '-applaunch 5335510 -moon-connect 90299526920311819') 'Persistent Join failed after extraction removed'
+  Check ($global:FStarted -eq 1 -and $global:FArguments -eq '-applaunch 5335510 -moon-connect 90299529284046859') 'Persistent Join failed after extraction removed'
  } finally {Move-Item -LiteralPath $hidden -Destination (Join-Path $package 'scripts')}
  $global:FStarted=0
  Invoke-MoonSetup -Action Recover

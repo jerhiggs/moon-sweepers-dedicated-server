@@ -5,7 +5,7 @@ ROOT=Path(__file__).resolve().parents[1]
 class FixedServerTests(unittest.TestCase):
     def test_fixed_current_default_and_visible_warning(self):
         ui=(ROOT/'installer/client-setup.ps1').read_text()
-        self.assertIn("$server.Text='90299526920311819'",ui)
+        self.assertIn("$server.Text='90299529284046859'",ui)
         self.assertIn('FIXED SERVER',ui)
         self.assertIn('restart',ui.lower())
         for f in ['installer/client-setup.ps1','scripts/launch-client.ps1','scripts/client-transaction.ps1']:
