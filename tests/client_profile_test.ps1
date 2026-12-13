@@ -28,6 +28,9 @@ try{
   $oldHash=(Get-FileHash $old).Hash;$oldRecord=(Get-FileHash (Join-Path $game 'moon-client-install.json')).Hash
   & $installer -GamePath $game -Profile jeremy -ShortcutPath $new
   Check (-not(Test-Path $old) -and (Test-Path $new)) 'Owned old shortcut was not migrated to new profile shortcut'
+  $migration=Get-Content (Join-Path $game 'moon-client-install.json') -Raw|ConvertFrom-Json
+  Write-Output ('MIGRATION RECORD '+($migration|ConvertTo-Json -Compress))
+  Write-Output ('MIGRATION MANIFEST '+(Get-Content (Join-Path $migration.rollback_directory 'manifest.json') -Raw))
   & $installer -GamePath $game -Action Uninstall
   Check ((Get-FileHash $old).Hash -eq $oldHash -and -not(Test-Path $new)) 'Migration rollback did not restore both shortcut states'
   Check ((Get-FileHash (Join-Path $game 'moon-client-install.json')).Hash -eq $oldRecord) 'Migration rollback changed prior record'

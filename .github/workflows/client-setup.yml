@@ -17,7 +17,7 @@ jobs:
       - name: Setup controller and actual form tests
         shell: powershell
         run: |
-          ./tests/client_discovery_test.ps1
+
           ./tests/client_identity_test.ps1
           ./tests/client_setup_ui_test.ps1
           # Profile/form evolution red gates run after the exact payload build.
@@ -37,17 +37,20 @@ jobs:
       - name: Execute real EXE and extracted transactional fixtures
         shell: powershell
         run: |
-          ./tests/client_installer_test.ps1
-          ./tests/client_profile_test.ps1
-          ./tests/client_setup_form_test.ps1
+          $failed=@()
+          foreach($test in @('client_discovery_test.ps1','client_profile_test.ps1','client_setup_form_test.ps1','client_setup_exe_test.ps1')) {
+            & powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path tests $test)
+            if($LASTEXITCODE -ne 0){$failed+=$test}
+          }
           & ./.private/windows-exe/bootstrap-policy-test.exe
           if($LASTEXITCODE -ne 0){throw 'Bootstrap native policy test failed'}
-          ./tests/client_setup_exe_test.ps1
+
           ./tests/client_steam_discovery_test.ps1
           ./tests/client_transaction_test.ps1
           ./tests/client_installer_test.ps1
           ./tests/client_launcher_test.ps1
           ./tests/client_interruption_test.ps1 -FullMatrix
+          if($failed.Count){throw ('Failed exact-candidate suites: '+($failed -join ', '))}
       - name: Upload safe fixture evidence only (never bundled payload)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

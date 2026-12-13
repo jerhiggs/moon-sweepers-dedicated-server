@@ -114,6 +114,7 @@ $requiredPolicies=@{
     'no credentials'='\.Credentials\s*=\s*\$null'
     'no proxy'='\.UseProxy\s*=\s*\$false'
     'Accept JSON'='MediaTypeWithQualityHeaderValue\]::new\(''application/json''\)'
+    'truthful app User-Agent'='\.UserAgent\.ParseAdd\(''MoonSweepersJoin/1\.0''\)'
     'no-cache'='\.NoCache\s*=\s*\$true'
     'no-store'='\.NoStore\s*=\s*\$true'
     'headers-first'='HttpCompletionOption\]::ResponseHeadersRead'
