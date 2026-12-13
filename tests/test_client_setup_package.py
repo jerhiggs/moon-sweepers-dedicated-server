@@ -175,7 +175,7 @@ class PackageTests(unittest.TestCase):
         self.assertIn(b'uiAccess="false"', manifest)
         self.assertNotIn(b"requireAdministrator", manifest)
         digest = hashlib.sha256(first).hexdigest()
-        self.assertEqual(result["sums"].read_text(), digest + "  MoonSweepers-Client-Setup.exe\n")
+        self.assertEqual(result["sums"].read_text(), digest + "  MoonSweepers-FixedServer-Setup.exe\n")
         evidence = json.loads(result["evidence"].read_text())
         self.assertEqual(evidence["exe_sha256"], digest)
         self.assertEqual(evidence["authenticode"], "unsigned")
@@ -214,7 +214,7 @@ class PackageTests(unittest.TestCase):
         self.prepare_bootstrap()
         output = self.root / "dist"
         output.mkdir()
-        exe = output / "MoonSweepers-Client-Setup.exe"
+        exe = output / "MoonSweepers-FixedServer-Setup.exe"
         exe.write_bytes(b"previous known build")
         outside = self.root / "do-not-touch.txt"
         outside.write_bytes(b"private sentinel")
@@ -299,7 +299,7 @@ class PackageTests(unittest.TestCase):
                                    capture_output=True, text=True)
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertIn("Authenticode: unsigned", completed.stdout)
-        self.assertTrue((self.root / "dist/MoonSweepers-Client-Setup.exe").is_file())
+        self.assertTrue((self.root / "dist/MoonSweepers-FixedServer-Setup.exe").is_file())
         self.assertFalse((self.root.parent / "dist").exists())
 
 

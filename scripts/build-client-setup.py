@@ -122,7 +122,7 @@ def build(root=None):
     try:
         os.fchmod(private_fd, 0o700)
         output_fd = ensure_directory(output)
-        for name in ("MoonSweepers-Client-Setup.exe", "SHA256SUMS"):
+        for name in ("MoonSweepers-FixedServer-Setup.exe", "SHA256SUMS"):
             check_destination(output_fd, name)
         check_destination(private_fd, "payload-manifest.json")
         with tempfile.TemporaryDirectory(prefix="build-", dir=private) as directory:
@@ -147,12 +147,12 @@ def build(root=None):
                 [compiler, "-std=c11", "-Os", "-Wall", "-Wextra", "-Werror", "-fno-ident",
                  "-municode", "-mwindows", "-static-libgcc", "-s",
                  "-Wl,--no-insert-timestamp,--nxcompat,--dynamicbase,--high-entropy-va",
-                 "bootstrap.c", "payload.o", "-o", "MoonSweepers-Client-Setup.exe",
+                 "bootstrap.c", "payload.o", "-o", "MoonSweepers-FixedServer-Setup.exe",
                  "-lbcrypt", "-ladvapi32", "-lshell32", "-luser32"],
             ]
             for command in commands:
                 subprocess.run(command, cwd=stage, check=True)
-            executable = stage / "MoonSweepers-Client-Setup.exe"
+            executable = stage / "MoonSweepers-FixedServer-Setup.exe"
             digest = hashlib.sha256(executable.read_bytes()).hexdigest()
             evidence = {
                 "schema": 1, "authenticode": "unsigned",
@@ -165,7 +165,7 @@ def build(root=None):
                 "toolchain": versions, "commands": commands,
             }
             (stage / "payload-manifest.json").write_text(json.dumps(evidence, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-            (stage / "SHA256SUMS").write_text(digest + "  MoonSweepers-Client-Setup.exe\n", encoding="ascii")
+            (stage / "SHA256SUMS").write_text(digest + "  MoonSweepers-FixedServer-Setup.exe\n", encoding="ascii")
             publish_file(executable, output_fd, executable.name)
             publish_file(stage / "SHA256SUMS", output_fd, "SHA256SUMS")
             publish_file(stage / "payload-manifest.json", private_fd, "payload-manifest.json")
@@ -173,7 +173,7 @@ def build(root=None):
         if output_fd is not None:
             os.close(output_fd)
         os.close(private_fd)
-    return {"exe": output / "MoonSweepers-Client-Setup.exe", "sums": output / "SHA256SUMS",
+    return {"exe": output / "MoonSweepers-FixedServer-Setup.exe", "sums": output / "SHA256SUMS",
             "evidence": private / "payload-manifest.json"}
 
 

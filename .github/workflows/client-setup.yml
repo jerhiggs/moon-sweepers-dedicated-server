@@ -1,12 +1,12 @@
-name: Client setup EXE checks
+name: Fixed server EXE checks
 on:
   push:
-    branches: [feat/client-setup-exe]
+    branches: [feat/client-fixed-id]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: client-setup-${{ github.ref }}
+  group: fixed-server-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   windows-exe:
@@ -49,7 +49,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: client-setup-fixture-evidence
+          name: fixed-server-fixture-evidence
           if-no-files-found: ignore
           include-hidden-files: true
           path: |

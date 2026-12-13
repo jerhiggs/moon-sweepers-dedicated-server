@@ -30,6 +30,11 @@ function Click-SetupButton([IntPtr]$Window,[string]$Caption,[string]$Expected) {
 function Wait-SetupGui {
     $until=[DateTime]::UtcNow.AddSeconds(30);$w=@()
     do {Start-Sleep -Milliseconds 200;$w=@(Get-SetupWindows | Where-Object {$_.title -match 'private candidate'})}while($w.Count -eq 0 -and [DateTime]::UtcNow -lt $until)
+    if($w.Count -ne 1){
+        Write-Output ('GUI startup diagnostics: '+(@(Get-SetupWindows) | ForEach-Object {$_.title+' / '+(Get-ChildrenText $_.handle)}) -join '; ')
+        Write-Output ('Bootstrap exited='+$p.HasExited)
+        if($p.HasExited){Write-Output ('Bootstrap exit code='+$p.ExitCode)}
+    }
     Check ($w.Count -eq 1) 'Restricted-token EXE did not show exactly one GUI'
     return $w[0].handle
 }
@@ -74,3 +79,4 @@ try {
     if($p -and -not $p.HasExited){Stop-Process -Id $p.Id -Force}
     if(Test-Path $steamKey){Remove-Item $steamKey -Recurse -Force}
 }
+

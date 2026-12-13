@@ -24,6 +24,6 @@ python3 -m unittest discover -s tests -p 'test_*.py' -v
 python3 scripts/build-client-setup.py
 python3 scripts/test-bootstrap-policy.py
 mkdir -p "$1/.private/windows-exe"
-cp dist/MoonSweepers-Client-Setup.exe dist/SHA256SUMS .private/client-setup/payload-manifest.json "$1/.private/windows-exe/"
+cp dist/MoonSweepers-FixedServer-Setup.exe dist/SHA256SUMS .private/client-setup/payload-manifest.json "$1/.private/windows-exe/"
 cp native/out/version.dll "$1/native/out/version.dll"
 cp .private/windows-exe/bootstrap-policy-test.exe "$1/.private/windows-exe/"

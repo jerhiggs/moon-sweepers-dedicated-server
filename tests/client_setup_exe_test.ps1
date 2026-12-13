@@ -57,7 +57,7 @@ function Run-Setup([string]$File,[string]$Arguments,[bool]$ExpectFailure=$false)
 }
 $repo=Split-Path -Parent $PSScriptRoot
 $evidence=Join-Path $repo '.private/windows-exe'
-$exe=Join-Path $evidence 'MoonSweepers-Client-Setup.exe'
+$exe=Join-Path $evidence 'MoonSweepers-FixedServer-Setup.exe'
 $manifest=Get-Content (Join-Path $evidence 'payload-manifest.json') -Raw | ConvertFrom-Json
 Check ((Get-FileHash $exe -Algorithm SHA256).Hash -eq $manifest.exe_sha256) 'Built EXE manifest mismatch'
 $signature=Get-AuthenticodeSignature $exe

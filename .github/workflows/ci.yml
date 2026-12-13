@@ -1,13 +1,13 @@
 name: Source and candidate checks
 on:
   push:
-    branches: [feat/moonsweepers-1.0.7, feat/client-setup-exe]
+    branches: [feat/client-fixed-id]
   pull_request:
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: candidate-${{ github.ref }}
+  group: fixed-server-source-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   windows-powershell-filesystem:

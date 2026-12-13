@@ -1,4 +1,4 @@
-# Moon Sweepers Client Setup — private release candidate
+# Moon Sweepers FIXED SERVER Setup — temporary private candidate
 
 **Private testing only; not a public release. No licensed multiplayer acceptance yet.**
 Public redistribution of this modified adapter and adapted scripts is awaiting permission.
@@ -6,19 +6,21 @@ Original upstream host-to-player DLL-transfer instructions are acknowledged; the
 being treated as a blanket modified-public-installer license. Preserve all upstream attribution
 and the bundled MinHook/HDE notices. This package adds no new license to third-party code.
 
-## For friends, after permission and independent release approval
+## Private friend candidate, after independent approval
 
 1. Install your licensed **Moon Sweepers 1.0.7, Steam build 27085255**, using Steam on
    Windows 10/11 x64. Sign in as your normal Windows user. Close the game naturally.
-2. Download the approved `MoonSweepers-Client-Setup.exe` and compare its SHA256 with
+2. Download the approved `MoonSweepers-FixedServer-Setup.exe` and compare its SHA256 with
    `SHA256SUMS`. This candidate is **unsigned**: a checksum detects changed bytes, not
    publisher identity. Do not disable antivirus or security policy to run it. If Windows
    or your organization's policy blocks it, stop and ask the host for an approved build.
 3. Open the EXE normally — **not Run as administrator**. No SDK, compiler, runtime
    download, manual PowerShell command, restart, or logout is needed. It uses Windows'
    built-in Windows PowerShell 5.1 and .NET Framework Windows Forms automatically.
-4. Click **Detect Steam**, check the registered location, and enter the current server ID
-   from your host. The prefilled ID is only a snapshot and may change after a server restart.
+4. Click **Detect Steam** and check the registered location. The server ID is already
+   set to **90299523612184587**; leave it unchanged for this temporary fixed-server build.
+   There is NO automatic lookup or runtime HTTPS dependency. After a server restart,
+   ask Jeremy for a new candidate or the new ID, then use **Update shortcut**.
 5. Click **Install + shortcut**. Read the result. No game starts automatically.
 6. When ready, use the desktop **Join Moon Sweepers** shortcut or click **Join now...**
    and explicitly confirm. The setup Join button saves the displayed ID first. Later,
@@ -58,5 +60,7 @@ script override or test-fixture bypass is present in the executable.
 
 Hosted Windows tests use inert filesystem/process fixtures, NOT a licensed game session.
 Their results never establish player login, admission, joining, or multiplayer correctness.
-Publication requires the exact source commit, exact tested EXE/checksum, independent review,
-redistribution permission, and download/readback verification of a GitHub prerelease.
+Private candidate delivery requires the exact source commit, tested EXE/checksum, independent
+review and LAN download/readback verification. Public binary release remains deferred.
+The LAN link is for Jeremy to download at home, then send the file privately to the friend;
+friends outside the LAN cannot use that address. Real multiplayer remains unverified.
