@@ -12,6 +12,9 @@ class FixedServerTests(unittest.TestCase):
             s=(ROOT/f).read_text()
             self.assertNotIn('https://moonsweepers',s)
             self.assertNotIn('Invoke-WebRequest',s)
+    def test_owned_shortcut_requires_recorded_checksum(self):
+        s=(ROOT/'scripts/install-client.ps1').read_text(encoding='utf-8-sig')
+        self.assertIn("if (-not $recorded) { throw 'That shortcut already exists and belongs to another application or was changed.' }",s)
     def test_fixed_artifact_filename(self):
         s=(ROOT/'scripts/build-client-setup.py').read_text()
         self.assertIn('MoonSweepers-FixedServer-Setup.exe',s)

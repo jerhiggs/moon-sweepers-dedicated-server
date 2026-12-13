@@ -81,6 +81,16 @@ try {
  Check (-not $link.Arguments.Contains($package)) 'Shortcut depends on extraction'
  Check ($link.Arguments -notmatch '(?i)password|ticket|token') 'Credential-shaped argument'
  Check ((Get-Content $record -Raw | ConvertFrom-Json).server_id -eq '90299529284046859') 'Fixed default not persisted'
+ # Matching command arguments do not authorize adopting user-modified metadata.
+ $ownedBytes=[IO.File]::ReadAllBytes($shortcut)
+ $ownedRecord=(Get-FileHash $record).Hash
+ $edited=(New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
+ $edited.Description='USER MODIFIED';$edited.Save()
+ $editedHash=(Get-FileHash $shortcut).Hash
+ $refused=$false
+ try{Invoke-MoonSetup -Action Shortcut -ServerId '90299529284046859'}catch{$refused=$_.Exception.Message -match 'changed'}
+ Check ($refused -and (Get-FileHash $shortcut).Hash -eq $editedHash -and (Get-FileHash $record).Hash -eq $ownedRecord) 'Modified same-path shortcut silently adopted'
+ [IO.File]::WriteAllBytes($shortcut,$ownedBytes)
  # A different owned shortcut location is outside this temporary candidate's support.
  $recordBefore=(Get-FileHash $record).Hash;$linkBefore=(Get-FileHash $shortcut).Hash
  $refused=$false

@@ -61,7 +61,7 @@ function New-ClientShortcut {
     $shortcut=$shell.CreateShortcut($ShortcutPath)
     if (Test-Path -LiteralPath $ShortcutPath) {
         $recorded=(Get-RecordValue 'shortcut_path') -eq $ShortcutPath -and (Get-RecordValue 'shortcut_sha256') -eq (Get-FileHash -LiteralPath $ShortcutPath -Algorithm SHA256).Hash
-        if (-not $recorded -and ($shortcut.TargetPath -ne $powershell -or $shortcut.Arguments -ne $shortcutArguments)) { throw 'That shortcut already exists and belongs to another application or was changed.' }
+        if (-not $recorded) { throw 'That shortcut already exists and belongs to another application or was changed.' }
     }
     Install-Launcher
     $shortcut.TargetPath=$powershell
