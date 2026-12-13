@@ -118,7 +118,7 @@ function Read-MoonRecovery([string]$GameDirectory) {
     if ((Get-MoonHash $manifestPath) -ne $pending.manifest_sha256) { throw 'Recovery manifest checksum mismatch; nothing restored.' }
     $required=@('version.dll','moon-client-install.json','moon-client-launch.ps1','moon-client-transaction.ps1') | ForEach-Object { Join-Path $GameDirectory $_ }
     $paths=@($pending.paths)
-    if ($paths.Count -lt 4 -or $paths.Count -gt 5) { throw 'Invalid recovery target count.' }
+    if ($paths.Count -lt 4 -or $paths.Count -gt 6) { throw 'Invalid recovery target count.' }
     foreach ($target in $required) { if ($target -notin $paths) { throw 'Missing recovery target.' } }
     foreach ($target in $paths) {
         if ([IO.Path]::GetFullPath($target) -ne $target -or ($target -notin $required -and [IO.Path]::GetExtension($target) -ne '.lnk')) { throw 'Invalid recovery target.' }

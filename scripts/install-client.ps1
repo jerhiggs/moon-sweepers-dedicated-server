@@ -121,6 +121,12 @@ if ($Action -eq 'Uninstall') {
             if ((Test-Path -LiteralPath $ownedShortcut) -and (Get-MoonHash $ownedShortcut) -ne (Get-RecordValue 'shortcut_sha256')) { throw 'Shortcut changed; refusing restore.' }
             $targets+=$ownedShortcut
         }
+        $previousShortcut=Get-RecordValue 'previous_shortcut_path'
+        if ($previousShortcut) {
+            if ([IO.Path]::GetFullPath($previousShortcut) -ne $previousShortcut -or [IO.Path]::GetExtension($previousShortcut) -ne '.lnk' -or $previousShortcut -eq $ownedShortcut) { throw 'Invalid previous shortcut.' }
+            if (Test-Path -LiteralPath $previousShortcut) { throw 'Previous shortcut location is occupied; refusing restore.' }
+            $targets+=$previousShortcut
+        }
         Complete-Restore $backup $targets
         Write-Output 'Restored the exact prior installation (or original absence). Saves and Steam settings were untouched. Backups retained.'
     } finally { $installLock.Dispose() }
@@ -144,12 +150,26 @@ try {
         if ($ShortcutPath -and $ShortcutPath -ne (Get-RecordValue 'shortcut_path')) { throw 'Use -Action Install to change shortcut location.' }
         $ShortcutPath=Get-RecordValue 'shortcut_path'
     }
-    if ($makeShortcut -and -not $ShortcutPath) { $ShortcutPath=Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Join Moon Sweepers.lnk' }
+    if ($makeShortcut -and -not $ShortcutPath) {
+        $name='Join Moon Sweepers.lnk'
+        if ($Profile -eq 'jeremy' -or (-not $ServerId -and (Get-RecordValue 'join_profile') -eq 'jeremy')) { $name='Join Jeremy'+[char]0x2019+'s Moon Sweepers.lnk' }
+        $ShortcutPath=Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) $name
+    }
+    $migratedShortcut=$null
     $targets=@($proxy,$recordPath,$installedLauncher,$installedHelper)
     if ($makeShortcut) {
         $ShortcutPath=[IO.Path]::GetFullPath($ShortcutPath)
         if ([IO.Path]::GetExtension($ShortcutPath) -ne '.lnk' -or -not (Test-Path -LiteralPath (Split-Path -Parent $ShortcutPath) -PathType Container)) { throw 'ShortcutPath must name a .lnk file in an existing folder.' }
         $targets+=$ShortcutPath
+        $oldShortcut=[string](Get-RecordValue 'shortcut_path')
+        if ($oldShortcut -and $oldShortcut -ne $ShortcutPath) {
+            if ([IO.Path]::GetFullPath($oldShortcut) -ne $oldShortcut -or [IO.Path]::GetExtension($oldShortcut) -ne '.lnk') { throw 'Invalid recorded shortcut.' }
+            Assert-MoonRegular $oldShortcut
+            if (-not (Get-RecordValue 'shortcut_sha256') -or (Get-MoonHash $oldShortcut) -ne (Get-RecordValue 'shortcut_sha256')) { throw 'Shortcut changed or missing; refusing migration.' }
+            if (Test-Path -LiteralPath $ShortcutPath) { throw 'New shortcut location is occupied; refusing migration.' }
+            $migratedShortcut=$oldShortcut
+            $targets+=$migratedShortcut
+        }
     }
     if (-not $makeShortcut -and (Get-RecordValue 'shortcut_path')) {
         $retainedShortcut=[string](Get-RecordValue 'shortcut_path')
@@ -172,6 +192,8 @@ try {
         $record.sha256=$artifactHash
         if ($playerSid) { $record | Add-Member -NotePropertyName player_sid -NotePropertyValue $playerSid -Force }
         $record | Add-Member -NotePropertyName rollback_directory -NotePropertyValue $transaction -Force
+        $record.PSObject.Properties.Remove('previous_shortcut_path')
+        if ($migratedShortcut) { $record | Add-Member -NotePropertyName previous_shortcut_path -NotePropertyValue $migratedShortcut }
     }
     if ($Profile -eq 'jeremy') {
         $record | Add-Member -NotePropertyName join_profile -NotePropertyValue 'jeremy' -Force
@@ -184,6 +206,7 @@ try {
     }
     Save-Record
     if ($makeShortcut) { New-ClientShortcut } else { Install-Launcher }
+    if ($migratedShortcut) { Remove-Item -LiteralPath $migratedShortcut }
     Remove-Item -LiteralPath $recoveryPath -Force
     Write-Output 'Reversible candidate installed/updated. No game was started. Use the join launcher only during the coordinated test window.'
 } catch {
