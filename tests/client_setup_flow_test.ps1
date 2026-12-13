@@ -20,6 +20,9 @@ $global:SetupSteam=Join-Path $root 'steam.exe'
 $global:SetupActive=$false;$global:SetupSupported=$true;$global:SetupSteamMissing=$false;$global:SetupCopyFail=$false
 $game=Join-Path $root 'steamapps/common/MoonSweepers'
 New-Item -ItemType Directory $game -Force | Out-Null
+$root=[FlowPaths]::Canonical($root)
+$game=Join-Path $root 'steamapps/common/MoonSweepers'
+$global:SetupSteam=Join-Path $root 'steam.exe'
 [IO.File]::WriteAllText($global:SetupSteam,'INERT STEAM FIXTURE')
 [IO.File]::WriteAllText((Join-Path $game 'MoonSweepers.exe'),'INERT GAME FIXTURE')
 [IO.File]::WriteAllText((Join-Path $game 'GameAssembly.dll'),'INERT ASSEMBLY FIXTURE')

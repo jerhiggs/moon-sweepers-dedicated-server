@@ -64,3 +64,8 @@ Private candidate delivery requires the exact source commit, tested EXE/checksum
 review and LAN download/readback verification. Public binary release remains deferred.
 The LAN link is for Jeremy to download at home, then send the file privately to the friend;
 friends outside the LAN cannot use that address. Real multiplayer remains unverified.
+
+This fixed candidate refuses relocation of an existing owned shortcut before changing
+installation files. Use the original setup to uninstall a differently located/automatic
+profile first. Same-location owned upgrades, Update shortcut, Recover and Uninstall
+retain their existing reversible behavior. Do not manually delete ownership records.

@@ -146,6 +146,9 @@ try {
     $targets=@($proxy,$recordPath,$installedLauncher,$installedHelper)
     if ($makeShortcut) {
         $ShortcutPath=[IO.Path]::GetFullPath($ShortcutPath)
+        if ($Action -eq 'Install' -and (Get-RecordValue 'shortcut_path') -and [IO.Path]::GetFullPath([string](Get-RecordValue 'shortcut_path')) -ne $ShortcutPath) {
+            throw 'Existing owned installation uses a different shortcut location. This FIXED SERVER candidate does not migrate shortcuts. Use its original setup to uninstall first; no installation files were changed.'
+        }
         if ([IO.Path]::GetExtension($ShortcutPath) -ne '.lnk' -or -not (Test-Path -LiteralPath (Split-Path -Parent $ShortcutPath) -PathType Container)) { throw 'ShortcutPath must name a .lnk file in an existing folder.' }
         $targets+=$ShortcutPath
     }
