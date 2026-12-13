@@ -55,7 +55,7 @@ function New-MoonSetupWindow {
     $label.SetBounds(20,132,710,22);$label.Text='Server ID (snapshot only; ask your host after a server restart):'
     $form.Controls.Add($label)
     $server=New-Object Windows.Forms.TextBox
-    $server.SetBounds(20,159,330,30);$server.MaxLength=17;$server.Text='90299467260829707'
+    $server.SetBounds(20,159,330,30);$server.MaxLength=17;$server.Text='90299521257916427'
     $form.Controls.Add($server)
     $notice=New-Object Windows.Forms.Label
     $notice.SetBounds(20,204,720,58)

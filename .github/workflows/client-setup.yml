@@ -36,6 +36,7 @@ jobs:
       - name: Execute real EXE and extracted transactional fixtures
         shell: powershell
         run: |
+          ./tests/client_installer_test.ps1
           ./tests/client_setup_exe_test.ps1
           ./tests/client_steam_discovery_test.ps1
           ./tests/client_transaction_test.ps1

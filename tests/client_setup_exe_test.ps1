@@ -73,7 +73,7 @@ try {
     $null=Run-Setup $exe ('--extract-to "'+$extract+'"')
     $names=@(Get-ChildItem $extract -Recurse -File | ForEach-Object {$_.FullName.Substring($extract.Length+1).Replace('\','/')})
     Check ($names.Count -eq 8) 'Unexpected executable payload member count'
-    Check (-not (Compare-Object $names @($manifest.payload.name))) 'Executable payload allowlist differs'
+    Check (-not (Compare-Object $names @($manifest.payload.name))) ('Executable payload allowlist differs: '+((Compare-Object $names @($manifest.payload.name)) | ConvertTo-Json -Compress))
     foreach($item in $manifest.payload){Check ((Get-FileHash (Join-Path $extract $item.name)).Hash -eq $item.sha256) ('Extracted hash mismatch: '+$item.name)}
     $acl=Get-Acl $extract
     Check $acl.AreAccessRulesProtected 'Extraction DACL not protected'
