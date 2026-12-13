@@ -1,6 +1,7 @@
 # Platform-independent filesystem tests with explicit Steam/CIM fixtures.
 # These do NOT launch Steam, authenticate a player, or prove Windows UI behavior.
 $ErrorActionPreference='Stop'
+Import-Module Microsoft.PowerShell.Utility,Microsoft.PowerShell.Management
 function Check($condition,$message) { if (-not $condition) { throw $message } }
 $root=Join-Path ([IO.Path]::GetTempPath()) ('moon-installer-test-'+[Guid]::NewGuid().ToString('N'))
 $game=Join-Path $root 'steamapps/common/MoonSweepers'

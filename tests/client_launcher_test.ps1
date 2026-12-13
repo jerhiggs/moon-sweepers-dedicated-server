@@ -1,5 +1,6 @@
 # Steam/process fixtures only: verifies refusal and routing, NOT real launch/play.
 $ErrorActionPreference='Stop'
+Import-Module Microsoft.PowerShell.Utility,Microsoft.PowerShell.Management
 function Check($c,$m){if(-not $c){throw $m}}
 $root=Join-Path ([IO.Path]::GetTempPath()) ('moon-launcher-test-'+[Guid]::NewGuid().ToString('N'))
 $game=Join-Path $root 'steamapps/common/MoonSweepers'
