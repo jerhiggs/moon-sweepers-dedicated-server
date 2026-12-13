@@ -392,6 +392,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     BOOL verify_only = FALSE, keep = FALSE, success = FALSE;
     const WCHAR *extract_to = NULL, *error = NULL;
     DWORD exit_code = 1;
+    HANDLE instance_mutex = NULL;
+    BOOL owns_mutex = FALSE;
     (void)previous; (void)command_line; (void)show;
     ZeroMemory(&work, sizeof(work));
     if (!argv) {
@@ -416,6 +418,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
         error = L"Setup extraction or SHA256 verification failed. No setup script was executed.";
         goto done;
     }
+    if (!verify_only && !extract_to) {
+        instance_mutex = CreateMutexW(&work.security, TRUE, L"Local\\MoonSweepersClientSetup");
+        if (!instance_mutex || GetLastError() == ERROR_ALREADY_EXISTS) {
+            error = L"Moon Sweepers setup is already open in this Windows session. Close the other setup window before retrying. No game files were changed by this instance.";
+            goto done;
+        }
+        owns_mutex = TRUE;
+    }
     if (verify_only || extract_to) {
         exit_code = 0;
         keep = extract_to != NULL;
@@ -425,6 +435,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR command_line, 
     }
     success = TRUE;
 done:
+    if (owns_mutex) ReleaseMutex(instance_mutex);
+    if (instance_mutex) CloseHandle(instance_mutex);
     if (!release_workspace(&work, success && keep ? FALSE : TRUE)) {
         show_error(L"Some owned setup files could not be removed safely. No unrelated files were removed. Close programs using the extraction directory and remove the remaining setup files manually.");
         if (!exit_code) exit_code = 1;
