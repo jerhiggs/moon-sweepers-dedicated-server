@@ -37,7 +37,7 @@ if ($Child) {
     }
     function Remove-Item {
         param($LiteralPath,[switch]$Force,[switch]$Recurse)
-        $stage=if ($Child -eq 'Install' -and [IO.Path]::GetFileName($LiteralPath) -eq '.moon-client-recovery.json') { 'commit' } elseif ([IO.Path]::GetFileName($LiteralPath) -eq 'version.dll') { 'restore-dll' } else { '' }
+        $stage=if ($Child -in @('Install','InstallProfile') -and [IO.Path]::GetFileName($LiteralPath) -eq '.moon-client-recovery.json') { 'commit' } elseif ($Child -eq 'InstallProfile' -and [IO.Path]::GetFileName($LiteralPath) -eq 'join.lnk') { 'migration-old' } elseif ([IO.Path]::GetFileName($LiteralPath) -eq 'version.dll') { 'restore-dll' } else { '' }
         if ($stage) { Hit ($stage+'-before') }
         Microsoft.PowerShell.Management\Remove-Item -LiteralPath $LiteralPath -Force:$Force -Recurse:$Recurse
         if ($stage) { Hit ($stage+'-after') }
@@ -68,6 +68,7 @@ if ($Child) {
     $installer=Join-Path $Root 'package/scripts/install-client.ps1'
     $args=@{GamePath=$game;Action=$Child}
     if ($Child -in @('Install','Shortcut')) { $args.ServerId='90299459733472267';$args.ShortcutPath=Join-Path $Root 'join.lnk' }
+    if ($Child -eq 'InstallProfile') { $args.Action='Install';$args.Profile='jeremy';$args.ShortcutPath=Join-Path $Root ('Join Jeremy'+[char]0x2019+'s Moon Sweepers.lnk') }
     if (-not $env:SystemRoot) { $env:SystemRoot=$Root }
     if ($Child -eq 'InstallNoShortcut') { $args.Action='Install';$args.NoDesktopShortcut=$true }
     if ($Child -eq 'InstallBadShortcut') { $args.Action='Install';$args.ServerId='90299459733472267';$args.ShortcutPath=Join-Path $Root 'join.txt' }
@@ -94,8 +95,10 @@ if ($FullMatrix) { $points=@('journal','dll','record1','helper','launcher','reco
 if ($FullMatrix) { $points+=@('dll-partial','helper-partial','launcher-partial','record1-partial','record2-partial','record3-partial','shortcut-partial','commit-before','commit-after') }
 $cases=0
 try {
-    foreach ($kind in @('fresh','upgrade')) {
-        foreach ($point in $points) {
+    foreach ($kind in @('fresh','upgrade','migration')) {
+        $casePoints=$points
+        if($kind -eq 'migration'){$casePoints+=@('migration-old-before','migration-old-after')}
+        foreach ($point in $casePoints) {
             $script:caseRoot=Join-Path $rootBase ($kind+'-'+$point)
             $game=Join-Path $script:caseRoot 'steamapps/common/MoonSweepers'
             $package=Join-Path $script:caseRoot 'package'
@@ -106,13 +109,15 @@ try {
             foreach ($p in @('MoonSweepers.exe','GameAssembly.dll')) { [IO.File]::WriteAllText((Join-Path $game $p),'INERT GAME') }
             $artifact=Join-Path $package 'native/out/version.dll'
             [IO.File]::WriteAllText($artifact,'INERT ADAPTER ONE')
-            if ($kind -eq 'upgrade') { $r=Run-Child 'Install';Check ($r.code -eq 0) ('Setup: '+$r.output) }
+            if ($kind -in @('upgrade','migration')) { $r=Run-Child 'Install';Check ($r.code -eq 0) ('Setup: '+$r.output) }
             $targets=@('version.dll','moon-client-install.json','moon-client-transaction.ps1','moon-client-launch.ps1') | ForEach-Object { Join-Path $game $_ }
             $targets+=Join-Path $script:caseRoot 'join.lnk'
+            if($kind -eq 'migration'){$targets+=Join-Path $script:caseRoot ('Join Jeremy'+[char]0x2019+'s Moon Sweepers.lnk')}
             $before=@{};foreach ($p in $targets) { $before[$p]=Hash-OrAbsent $p }
             [IO.File]::WriteAllText($artifact,'INERT ADAPTER TWO')
             if ($kind -eq 'upgrade') { foreach ($p in @('client-transaction.ps1','launch-client.ps1')) { [IO.File]::AppendAllText((Join-Path $package ('scripts/'+$p)),"`n# INERT UPGRADE SCRIPT REVISION`n") } }
-            $r=Run-Child 'Install' $point
+            $installAction='Install';if($kind -eq 'migration'){$installAction='InstallProfile'}
+            $r=Run-Child $installAction $point
             Check ($r.code -eq 77) ('Crash seam not reached '+$kind+'/'+$point+': '+$r.output)
             $journal=Join-Path $game '.moon-client-recovery.json'
             if ($point -eq 'commit-after') {

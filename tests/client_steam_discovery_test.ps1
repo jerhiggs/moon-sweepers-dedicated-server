@@ -9,8 +9,9 @@ $root=Join-Path ([IO.Path]::GetTempPath()) ('moon-steam-discovery-'+[Guid]::NewG
 $steamRoot=Join-Path $root 'steam'
 $caseRoot=Join-Path $root 'Steam'
 $game=Join-Path $steamRoot 'steamapps/common/MoonSweepers'
-$otherRoot=Join-Path $root 'OtherLibrary'
-$otherGame=Join-Path $otherRoot 'steamapps/common/MoonSweepers'
+$otherRoot=Join-Path $root ('Other Library '+[char]0x00e9)
+$otherName='MoonSweepers '+[char]0x00e9
+$otherGame=Join-Path $otherRoot ('steamapps/common/'+$otherName)
 $folders=Join-Path $steamRoot 'steamapps/libraryfolders.vdf'
 $manifest='"appid" "5335510" "installdir" "MoonSweepers"'
 $script:DiscoverySteam=Join-Path $steamRoot 'steam.exe'
@@ -38,7 +39,7 @@ try {
     New-Item -ItemType Directory $game,$otherGame -Force | Out-Null
     [IO.File]::WriteAllText((Join-Path $steamRoot 'steam.exe'),'INERT STEAM')
     [IO.File]::WriteAllText((Join-Path $steamRoot 'steamapps/appmanifest_5335510.acf'),$manifest)
-    [IO.File]::WriteAllText((Join-Path $otherRoot 'steamapps/appmanifest_5335510.acf'),$manifest)
+    [IO.File]::WriteAllText((Join-Path $otherRoot 'steamapps/appmanifest_5335510.acf'),$manifest.Replace('MoonSweepers',$otherName))
     if ($env:OS -ne 'Windows_NT') { New-Item -ItemType SymbolicLink -Path $caseRoot -Target $steamRoot | Out-Null }
 
     Set-Libraries @($steamRoot,$steamRoot)
@@ -58,5 +59,8 @@ try {
     Remove-Item -LiteralPath (Join-Path $steamRoot 'steamapps/appmanifest_5335510.acf')
     Set-Libraries @($caseRoot)
     Assert-Ambiguous 'no registered game remains rejected'
+    Set-Libraries @($otherRoot)
+    $found=Get-MoonSteamInstall
+    Check ([StringComparer]::OrdinalIgnoreCase.Equals($found.game,$otherGame)) 'UTF8 library and appmanifest game directory were not preserved'
     Write-Output 'PASS Steam discovery fixtures only; no real player or installation tested'
 } finally { if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force } }

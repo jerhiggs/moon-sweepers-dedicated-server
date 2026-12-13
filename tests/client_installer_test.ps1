@@ -1,6 +1,7 @@
 # Platform-independent filesystem tests with explicit Steam/CIM fixtures.
 # These do NOT launch Steam, authenticate a player, or prove Windows UI behavior.
 $ErrorActionPreference='Stop'
+Import-Module Microsoft.PowerShell.Utility,Microsoft.PowerShell.Management
 function Check($condition,$message) { if (-not $condition) { throw $message } }
 $root=Join-Path ([IO.Path]::GetTempPath()) ('moon-installer-test-'+[Guid]::NewGuid().ToString('N'))
 $game=Join-Path $root 'steamapps/common/MoonSweepers'
@@ -29,6 +30,10 @@ $dll=Join-Path $game 'version.dll';$record=Join-Path $game 'moon-client-install.
 try {
     & $installer -GamePath $game -NoDesktopShortcut
     $installed=(Get-FileHash -LiteralPath $dll).Hash
+    if ($env:OS -eq 'Windows_NT') {
+        $identityRecord=Get-Content $record -Raw | ConvertFrom-Json
+        Check ($identityRecord.player_sid -eq [Security.Principal.WindowsIdentity]::GetCurrent().User.Value) 'Installer omitted the recorded Windows owner SID'
+    }
     # Inject a write-time restore failure: retry must remain possible.
     function Remove-Item {
       param($LiteralPath,[switch]$Recurse,[switch]$Force)

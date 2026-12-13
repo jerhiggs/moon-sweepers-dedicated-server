@@ -1,5 +1,6 @@
 # Steam/process fixtures only: verifies refusal and routing, NOT real launch/play.
 $ErrorActionPreference='Stop'
+Import-Module Microsoft.PowerShell.Utility,Microsoft.PowerShell.Management
 function Check($c,$m){if(-not $c){throw $m}}
 $root=Join-Path ([IO.Path]::GetTempPath()) ('moon-launcher-test-'+[Guid]::NewGuid().ToString('N'))
 $game=Join-Path $root 'steamapps/common/MoonSweepers'
@@ -55,6 +56,22 @@ try {
  & $installedLauncher -GamePath $game
  Check ($global:LStarted -eq 1) 'Installed launcher did not use owned helper'
  $global:LStarted=0
+ $record | Add-Member join_profile 'jeremy'
+ $record | Add-Member lookup_url 'https://untrusted.invalid/v1/server'
+ $record | ConvertTo-Json | Set-Content (Join-Path $game 'moon-client-install.json')
+ $rejected=$false;try{& $installedLauncher -GamePath $game}catch{$rejected=$true}
+ Check $rejected 'Untrusted lookup profile silently used the stored numeric ID'
+ Check ($global:LStarted -eq 0) 'Untrusted profile launched Steam'
+ $record.PSObject.Properties.Remove('join_profile');$record.PSObject.Properties.Remove('lookup_url')
+ $record | ConvertTo-Json | Set-Content (Join-Path $game 'moon-client-install.json')
+ # Record-bound Windows identity must fail closed outside the installing user's desktop.
+ $record | Add-Member player_sid 'S-1-5-21-4294967294-4294967294-4294967294-1001'
+ $record | ConvertTo-Json | Set-Content (Join-Path $game 'moon-client-install.json')
+ $rejected=$false;try{& $installedLauncher -GamePath $game}catch{$rejected=$true}
+ Check $rejected 'Installed shortcut ignored recorded player identity'
+ Check ($global:LStarted -eq 0) 'Wrong-account shortcut started Steam'
+ $record.PSObject.Properties.Remove('player_sid')
+ $record | ConvertTo-Json | Set-Content (Join-Path $game 'moon-client-install.json')
  $global:LUnknown=$true
  $rejected=$false;try{& $launcher -GamePath $game}catch{$rejected=$true};Check $rejected 'Unknown actual launch path reported verified'
  Write-Output 'PASS launcher selected/actual path, loaded adapter, active game, unknown hash guards (fixtures only)'

@@ -2,6 +2,7 @@ param(
     [ValidateSet('Install','Launch','Shortcut','Uninstall','Recover')][string]$Action='Install',
     [Parameter(Mandatory=$true)][string]$GamePath,
     [string]$ServerId='',
+    [ValidateSet('','jeremy')][string]$Profile='',
     [switch]$Launch,
     [switch]$NoDesktopShortcut,
     [string]$ShortcutPath=''
@@ -22,6 +23,7 @@ $record=$null
 Assert-MoonRegular $gameDirectory
 $lockPath=Join-Path $gameDirectory '.moon-client.lock'
 Assert-MoonRegular $lockPath
+if ($Profile -and $ServerId) {throw 'Select automatic profile or a manual server ID, not both.'}
 if ($ServerId -and ($ServerId -notmatch '^\d{17}$' -or (([UInt64]::Parse($ServerId) -shr 52) -band 15) -notin 3,4)) { throw 'ServerId must be the server SteamID shown by the server status command.' }
 function Get-RecordValue([string]$Name) {
     if ($record -and $record.PSObject.Properties[$Name]) { return $record.PSObject.Properties[$Name].Value }
@@ -51,7 +53,7 @@ function Install-Launcher {
     Save-Record
 }
 function New-ClientShortcut {
-    if (-not $record.server_id) { throw 'Pass -ServerId with the current server SteamID to create the join shortcut.' }
+    if (-not $record.server_id -and (Get-RecordValue 'join_profile') -ne 'jeremy') { throw 'Pass -ServerId with the current server SteamID to create the join shortcut.' }
     if (-not $ShortcutPath) { $ShortcutPath=Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Join Moon Sweepers.lnk' }
     $ShortcutPath=[IO.Path]::GetFullPath($ShortcutPath)
     if ([IO.Path]::GetExtension($ShortcutPath) -ne '.lnk' -or -not (Test-Path -LiteralPath (Split-Path -Parent $ShortcutPath) -PathType Container)) { throw 'ShortcutPath must name a .lnk file in an existing folder.' }
@@ -61,7 +63,7 @@ function New-ClientShortcut {
     $shortcut=$shell.CreateShortcut($ShortcutPath)
     if (Test-Path -LiteralPath $ShortcutPath) {
         $recorded=(Get-RecordValue 'shortcut_path') -eq $ShortcutPath -and (Get-RecordValue 'shortcut_sha256') -eq (Get-FileHash -LiteralPath $ShortcutPath -Algorithm SHA256).Hash
-        if (-not $recorded -and ($shortcut.TargetPath -ne $powershell -or $shortcut.Arguments -ne $shortcutArguments)) { throw 'That shortcut already exists and belongs to another application or was changed.' }
+        if (-not $recorded) { throw 'That shortcut already exists and belongs to another application or was changed.' }
     }
     Install-Launcher
     $shortcut.TargetPath=$powershell
@@ -119,6 +121,12 @@ if ($Action -eq 'Uninstall') {
             if ((Test-Path -LiteralPath $ownedShortcut) -and (Get-MoonHash $ownedShortcut) -ne (Get-RecordValue 'shortcut_sha256')) { throw 'Shortcut changed; refusing restore.' }
             $targets+=$ownedShortcut
         }
+        $previousShortcut=Get-RecordValue 'previous_shortcut_path'
+        if ($previousShortcut) {
+            if ([IO.Path]::GetFullPath($previousShortcut) -ne $previousShortcut -or [IO.Path]::GetExtension($previousShortcut) -ne '.lnk' -or $previousShortcut -eq $ownedShortcut) { throw 'Invalid previous shortcut.' }
+            if (Test-Path -LiteralPath $previousShortcut) { throw 'Previous shortcut location is occupied; refusing restore.' }
+            $targets+=$previousShortcut
+        }
         Complete-Restore $backup $targets
         Write-Output 'Restored the exact prior installation (or original absence). Saves and Steam settings were untouched. Backups retained.'
     } finally { $installLock.Dispose() }
@@ -127,22 +135,41 @@ if ($Action -eq 'Uninstall') {
 $transaction=$null
 try {
     # A copied directory is NOT a safe Steam launch route or a separate save.
+    $playerSid=''
+    if ($env:OS -eq 'Windows_NT') {
+        $playerSid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        if ((Get-RecordValue 'player_sid') -and (Get-RecordValue 'player_sid') -ne $playerSid) { throw 'This client installation belongs to another Windows player. No ownership was changed.' }
+    }
     $registered=Get-MoonSteamInstall
     if (-not $gameDirectory.Equals($registered.game,[StringComparison]::OrdinalIgnoreCase)) { throw 'GamePath is not the registered Steam installation. Copied-client launching is not supported.' }
     $supported=@{'14F711A6A3B1B7CD803A03F85CC6C6201C5B546AB9B90329533F5CB8AE2E7F13'='1.0.5';'106B28AA7DEEF1054639A5F48C2C3AE9623A309E0E49631D8B5DFA29A6D5B88F'='1.0.6';'F76BD4F373CCE1A0CBFD9776AEC62C4CC3F81DB83AA64F4F889023C014744E59'='1.0.7 candidate'}
     if (-not $supported.ContainsKey((Get-FileHash -LiteralPath (Join-Path $gameDirectory 'GameAssembly.dll') -Algorithm SHA256).Hash)) { throw 'Unknown game hash; no files changed.' }
-    $makeShortcut=($Action -eq 'Shortcut' -or ($Action -eq 'Install' -and -not $NoDesktopShortcut -and ($ServerId -or (Get-RecordValue 'server_id'))))
+    $makeShortcut=($Action -eq 'Shortcut' -or ($Action -eq 'Install' -and -not $NoDesktopShortcut -and ($ServerId -or $Profile -or (Get-RecordValue 'server_id') -or (Get-RecordValue 'join_profile'))))
     if ($Action -eq 'Shortcut') {
         if (-not $record -or -not (Get-RecordValue 'rollback_directory') -or -not (Get-RecordValue 'shortcut_path')) { throw 'Use -Action Install to create a new reversible shortcut installation first.' }
         if ($ShortcutPath -and $ShortcutPath -ne (Get-RecordValue 'shortcut_path')) { throw 'Use -Action Install to change shortcut location.' }
         $ShortcutPath=Get-RecordValue 'shortcut_path'
     }
-    if ($makeShortcut -and -not $ShortcutPath) { $ShortcutPath=Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Join Moon Sweepers.lnk' }
+    if ($makeShortcut -and -not $ShortcutPath) {
+        $name='Join Moon Sweepers.lnk'
+        if ($Profile -eq 'jeremy' -or (-not $ServerId -and (Get-RecordValue 'join_profile') -eq 'jeremy')) { $name='Join Jeremy'+[char]0x2019+'s Moon Sweepers.lnk' }
+        $ShortcutPath=Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) $name
+    }
+    $migratedShortcut=$null
     $targets=@($proxy,$recordPath,$installedLauncher,$installedHelper)
     if ($makeShortcut) {
         $ShortcutPath=[IO.Path]::GetFullPath($ShortcutPath)
         if ([IO.Path]::GetExtension($ShortcutPath) -ne '.lnk' -or -not (Test-Path -LiteralPath (Split-Path -Parent $ShortcutPath) -PathType Container)) { throw 'ShortcutPath must name a .lnk file in an existing folder.' }
         $targets+=$ShortcutPath
+        $oldShortcut=[string](Get-RecordValue 'shortcut_path')
+        if ($oldShortcut -and $oldShortcut -ne $ShortcutPath) {
+            if ([IO.Path]::GetFullPath($oldShortcut) -ne $oldShortcut -or [IO.Path]::GetExtension($oldShortcut) -ne '.lnk') { throw 'Invalid recorded shortcut.' }
+            Assert-MoonRegular $oldShortcut
+            if (-not (Get-RecordValue 'shortcut_sha256') -or (Get-MoonHash $oldShortcut) -ne (Get-RecordValue 'shortcut_sha256')) { throw 'Shortcut changed or missing; refusing migration.' }
+            if (Test-Path -LiteralPath $ShortcutPath) { throw 'New shortcut location is occupied; refusing migration.' }
+            $migratedShortcut=$oldShortcut
+            $targets+=$migratedShortcut
+        }
     }
     if (-not $makeShortcut -and (Get-RecordValue 'shortcut_path')) {
         $retainedShortcut=[string](Get-RecordValue 'shortcut_path')
@@ -163,11 +190,23 @@ try {
         if (-not $record) { $record=[pscustomobject]@{schema=2;sha256=$artifactHash;server_id=''} }
         $record | Add-Member -NotePropertyName schema -NotePropertyValue 2 -Force
         $record.sha256=$artifactHash
+        if ($playerSid) { $record | Add-Member -NotePropertyName player_sid -NotePropertyValue $playerSid -Force }
         $record | Add-Member -NotePropertyName rollback_directory -NotePropertyValue $transaction -Force
+        $record.PSObject.Properties.Remove('previous_shortcut_path')
+        if ($migratedShortcut) { $record | Add-Member -NotePropertyName previous_shortcut_path -NotePropertyValue $migratedShortcut }
     }
-    if ($ServerId) { $record.server_id=$ServerId }
+    if ($Profile -eq 'jeremy') {
+        $record | Add-Member -NotePropertyName join_profile -NotePropertyValue 'jeremy' -Force
+        $record | Add-Member -NotePropertyName lookup_url -NotePropertyValue 'https://moonsweepers.nocreepers.net/v1/server' -Force
+        $record.server_id=''
+    } elseif ($ServerId) {
+        $record.server_id=$ServerId
+        $record.PSObject.Properties.Remove('join_profile')
+        $record.PSObject.Properties.Remove('lookup_url')
+    }
     Save-Record
     if ($makeShortcut) { New-ClientShortcut } else { Install-Launcher }
+    if ($migratedShortcut) { Remove-Item -LiteralPath $migratedShortcut }
     Remove-Item -LiteralPath $recoveryPath -Force
     Write-Output 'Reversible candidate installed/updated. No game was started. Use the join launcher only during the coordinated test window.'
 } catch {

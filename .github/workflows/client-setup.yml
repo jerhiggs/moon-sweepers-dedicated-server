@@ -1,0 +1,66 @@
+name: Client setup EXE checks
+on:
+  push:
+    branches: [feat/client-setup-exe]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: client-setup-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows-exe:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Setup controller and actual form tests
+        shell: powershell
+        run: |
+
+          ./tests/client_identity_test.ps1
+          ./tests/client_setup_ui_test.ps1
+          # Profile/form evolution red gates run after the exact payload build.
+      - name: Build exact pinned candidate inside disposable WSL1
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $tar=Join-Path $env:RUNNER_TEMP 'ubuntu-base.tar.gz'
+          Invoke-WebRequest 'https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.3-base-amd64.tar.gz' -OutFile $tar
+          if ((Get-FileHash $tar -Algorithm SHA256).Hash -ne '6bc2cde3930ad088b3bb46fa45279e96d25bc3810f209850ecbe4722711874f9') {throw 'Ubuntu base digest mismatch'}
+          wsl --import MoonSetup (Join-Path $env:RUNNER_TEMP 'moon-wsl') $tar --version 1
+          if($LASTEXITCODE -ne 0){throw 'WSL import failed'}
+          $linux='/mnt/'+$pwd.Path.Substring(0,1).ToLower()+$pwd.Path.Substring(2).Replace('\','/')
+          New-Item -ItemType Directory native/out -Force | Out-Null
+          wsl -d MoonSetup -- bash "$linux/scripts/build-client-setup-ci.sh" "$linux"
+          if($LASTEXITCODE -ne 0){throw 'Pinned Linux build failed'}
+      - name: Execute real EXE and extracted transactional fixtures
+        shell: powershell
+        run: |
+          $failed=@()
+          foreach($test in @('client_setup_flow_test.ps1','client_automatic_exe_test.ps1','client_discovery_test.ps1','client_profile_test.ps1','client_setup_form_test.ps1','client_transport_test.ps1','client_setup_exe_test.ps1')) {
+            & powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path tests $test)
+            if($LASTEXITCODE -ne 0){throw ('Failed exact-candidate suite: '+$test)}
+          }
+          if($failed.Count){throw ('Failed exact-candidate suites: '+($failed -join ', '))}
+          & ./.private/windows-exe/bootstrap-policy-test.exe
+          if($LASTEXITCODE -ne 0){throw 'Bootstrap native policy test failed'}
+
+          ./tests/client_steam_discovery_test.ps1
+          ./tests/client_transaction_test.ps1
+          ./tests/client_installer_test.ps1
+          ./tests/client_launcher_test.ps1
+          ./tests/client_interruption_test.ps1 -FullMatrix
+          if($failed.Count){throw ('Failed exact-candidate suites: '+($failed -join ', '))}
+      - name: Upload safe fixture evidence only (never bundled payload)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: client-setup-fixture-evidence
+          if-no-files-found: ignore
+          include-hidden-files: true
+          path: |
+            .private/windows-exe/actual-setup-ui.png
+            .private/windows-exe/windows-result.json
+            .private/windows-exe/automatic-join-result.json
+      # No EXE/DLL artifacts or releases: redistribution permission unresolved.
