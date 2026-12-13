@@ -112,23 +112,24 @@ function Get-MoonSteamInstall {
     $steam=(Get-ItemProperty -LiteralPath 'HKCU:\Software\Valve\Steam' -ErrorAction Stop).SteamExe
     if (-not $steam -or -not (Test-Path -LiteralPath $steam -PathType Leaf)) { throw 'No registered Steam executable.' }
     $root=Split-Path -Parent $steam
-    $libraries=@($root)
+    # Windows paths can differ in case and slash style across registry/VDF.
+    $libraries=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    [void]$libraries.Add([IO.Path]::GetFullPath($root))
     $folders=Join-Path $root 'steamapps\libraryfolders.vdf'
     if (Test-Path -LiteralPath $folders) {
         $text=Get-Content -LiteralPath $folders -Raw
-        foreach ($m in [regex]::Matches($text,'"path"\s+"([^"\r\n]+)"')) { $libraries+= $m.Groups[1].Value.Replace('\\','\') }
+        foreach ($m in [regex]::Matches($text,'"path"\s+"([^"\r\n]+)"')) { [void]$libraries.Add([IO.Path]::GetFullPath($m.Groups[1].Value.Replace('\\','\'))) }
     }
-    $games=@()
-    foreach ($library in ($libraries | Select-Object -Unique)) {
+    $games=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($library in $libraries) {
         $manifest=Join-Path $library 'steamapps\appmanifest_5335510.acf'
         if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) { continue }
         $text=Get-Content -LiteralPath $manifest -Raw
         if ($text -notmatch '"appid"\s+"5335510"') { throw 'Invalid Steam app manifest.' }
         $match=[regex]::Match($text,'"installdir"\s+"([^"\r\n]+)"')
         if (-not $match.Success -or $match.Groups[1].Value -match '[\\/:]' -or $match.Groups[1].Value -in @('.','..')) { throw 'Invalid Steam install directory.' }
-        $games+= (Resolve-Path -LiteralPath (Join-Path $library ('steamapps\common\'+$match.Groups[1].Value))).Path
+        [void]$games.Add((Resolve-Path -LiteralPath (Join-Path $library ('steamapps\common\'+$match.Groups[1].Value))).Path)
     }
-    $games=@($games | Select-Object -Unique)
     if ($games.Count -ne 1) { throw 'Cannot uniquely locate the registered Steam game. Do not launch a copied game path.' }
-    return [pscustomobject]@{steam=$steam;game=$games[0]}
+    return [pscustomobject]@{steam=$steam;game=@($games)[0]}
 }

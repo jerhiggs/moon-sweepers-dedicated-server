@@ -20,6 +20,7 @@ jobs:
         run: |
           New-Item -ItemType Directory native/out -Force | Out-Null
           [IO.File]::WriteAllText((Join-Path $pwd 'native/out/version.dll'),'INERT FILESYSTEM FIXTURE - NOT A BINARY')
+          ./tests/client_steam_discovery_test.ps1
           ./tests/client_transaction_test.ps1
           ./tests/client_installer_test.ps1
           ./tests/client_launcher_test.ps1
@@ -44,6 +45,7 @@ jobs:
       - name: Reversible client and launcher fixtures (not real players)
         shell: pwsh
         run: |
+          ./tests/client_steam_discovery_test.ps1
           ./tests/client_transaction_test.ps1
           ./tests/client_installer_test.ps1
           ./tests/client_launcher_test.ps1
