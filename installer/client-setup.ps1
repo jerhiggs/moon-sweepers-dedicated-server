@@ -79,6 +79,7 @@ function New-MoonSetupWindow {
     $footer.Text='Recover finishes an interrupted rollback. Uninstall undoes the latest install/upgrade; repeat to undo older owned versions. Backups are retained. Keep this EXE for maintenance.'
     $form.Controls.Add($footer)
     $view=[pscustomobject]@{form=$form;path=$path;server=$server;status=$status;buttons=@();busy=$false}
+    $form.Tag=$view
     $captions=@('Detect Steam','Install + shortcut','Update shortcut','Join now...','Recover','Uninstall / undo')
     $actions=@('Detect','Install','Shortcut','Launch','Recover','Uninstall')
     for ($i=0;$i -lt $captions.Count;$i++) {
@@ -86,6 +87,7 @@ function New-MoonSetupWindow {
         $button.SetBounds((20+($i%3)*245),(276+[int][Math]::Floor($i/3)*38),230,32)
         $button.Text=$captions[$i];$button.Tag=$actions[$i]
         $button.Add_Click({param($sender,$eventArgs)
+            $view=$sender.FindForm().Tag
             if ($view.busy) {return}
             $view.busy=$true
             foreach($b in $view.buttons){$b.Enabled=$false}
@@ -117,10 +119,10 @@ function New-MoonSetupWindow {
                 $view.busy=$false
                 foreach($b in $view.buttons){$b.Enabled=$true}
             }
-        }.GetNewClosure())
+        })
         $view.buttons+= $button;$form.Controls.Add($button)
     }
-    $form.Add_FormClosing({param($sender,$e) if($view.busy){$e.Cancel=$true}}.GetNewClosure())
+    $form.Add_FormClosing({param($sender,$e) if($sender.Tag.busy){$e.Cancel=$true}})
     return $view
 }
 if ($LibraryOnly) { return }

@@ -12,7 +12,7 @@ try {
     function Invoke-MoonSetup { throw 'INJECTED VISIBLE INSTALL FAILURE' }
     $view.form.Show()
     $view.buttons[1].PerformClick()
-    Check ($view.status.Text -match 'INJECTED VISIBLE INSTALL FAILURE') 'Installation failure hidden'
+    Check ($view.status.Text -match 'INJECTED VISIBLE INSTALL FAILURE') ('Installation failure hidden: '+$view.status.Text)
     Check $view.buttons[1].Enabled 'Failed operation stranded disabled UI'
     Write-Output 'PASS Windows Forms controls and visible action failure'
 } finally { $view.form.Close();$view.form.Dispose() }
