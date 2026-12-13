@@ -22,6 +22,10 @@ public static class AutoPaths {
  public static string Canonical(string p){var b=new StringBuilder(32768);var n=GetLongPathName(p,b,32768);if(n==0||n>=32768)throw new System.ComponentModel.Win32Exception();return b.ToString();}
 }
 '@
+# Match real WMI executable paths rather than runner TEMP's 8.3 alias.
+$root=[AutoPaths]::Canonical($root)
+$game=Join-Path $root 'steamapps/common/MoonSweepers'
+$exe=Join-Path $root 'exact-candidate.exe'
 function Wait-Window([string]$Title) {
  $until=[DateTime]::UtcNow.AddSeconds(20)
  do{$windows=@(Get-SetupWindows|Where-Object {$_.title -match $Title});if($windows.Count){return $windows[0]};Start-Sleep -Milliseconds 100}while([DateTime]::UtcNow -lt $until)
