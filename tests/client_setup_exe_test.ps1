@@ -1,4 +1,5 @@
 # Actual executable + exact extracted payload tests. No game or Steam account used.
+param([switch]$LibraryOnly)
 $ErrorActionPreference='Stop'
 Import-Module Microsoft.PowerShell.Utility,Microsoft.PowerShell.Management
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
@@ -24,7 +25,7 @@ function Get-SetupWindows([int]$ProcessId=0) {
     [void][SetupWindows]::EnumWindows({param($h,$p)
         [uint32]$owner=0;[void][SetupWindows]::GetWindowThreadProcessId($h,[ref]$owner)
         $text=Window-Text $h
-        if (($script:SearchPid -eq 0 -or $owner -eq $script:SearchPid) -and $text -match 'Moon Sweepers') {
+        if (($script:SearchPid -eq 0 -or $owner -eq $script:SearchPid) -and $text -match 'Moon Sweepers|Confirm Join') {
             [void]$script:FoundWindows.Add([pscustomobject]@{handle=$h;title=$text;pid=$owner})
         };return $true
     },[IntPtr]::Zero)
@@ -55,6 +56,7 @@ function Run-Setup([string]$File,[string]$Arguments,[bool]$ExpectFailure=$false)
         return ($messages -join '; ')
     } finally {if(-not $p.HasExited){& taskkill.exe /PID $p.Id /T /F | Out-Null}}
 }
+if($LibraryOnly){return}
 $repo=Split-Path -Parent $PSScriptRoot
 $evidence=Join-Path $repo '.private/windows-exe'
 $exe=Join-Path $evidence 'MoonSweepers-Client-Setup.exe'

@@ -26,11 +26,21 @@ try{
   $old=Join-Path $root 'Join Moon Sweepers.lnk';$new=Join-Path $root ('Join Jeremy'+[char]0x2019+'s Moon Sweepers.lnk')
   & $installer -GamePath $game -ServerId '90299467260829707' -ShortcutPath $old
   $oldHash=(Get-FileHash $old).Hash;$oldRecord=(Get-FileHash (Join-Path $game 'moon-client-install.json')).Hash
+  $oldBytes=[IO.File]::ReadAllBytes($old)
+  [IO.File]::WriteAllText($new,'FOREIGN SHORTCUT')
+  $refused=$false;try{& $installer -GamePath $game -Profile jeremy -ShortcutPath $new}catch{$refused=$_.Exception.Message -match 'occupied'}
+  Check ($refused -and [IO.File]::ReadAllText($new) -eq 'FOREIGN SHORTCUT' -and (Get-FileHash $old).Hash -eq $oldHash) 'Foreign destination shortcut was not preserved'
+  Remove-Item $new
+  [IO.File]::WriteAllText($old,'CHANGED OLD SHORTCUT')
+  $refused=$false;try{& $installer -GamePath $game -Profile jeremy -ShortcutPath $new}catch{$refused=$_.Exception.Message -match 'changed'}
+  Check ($refused -and -not(Test-Path $new) -and [IO.File]::ReadAllText($old) -eq 'CHANGED OLD SHORTCUT') 'Changed old shortcut was not preserved'
+  [IO.File]::WriteAllBytes($old,$oldBytes)
   & $installer -GamePath $game -Profile jeremy -ShortcutPath $new
   Check (-not(Test-Path $old) -and (Test-Path $new)) 'Owned old shortcut was not migrated to new profile shortcut'
-  $migration=Get-Content (Join-Path $game 'moon-client-install.json') -Raw|ConvertFrom-Json
-  Write-Output ('MIGRATION RECORD '+($migration|ConvertTo-Json -Compress))
-  Write-Output ('MIGRATION MANIFEST '+(Get-Content (Join-Path $migration.rollback_directory 'manifest.json') -Raw))
+  [IO.File]::WriteAllText($old,'FOREIGN REPLACEMENT')
+  $refused=$false;try{& $installer -GamePath $game -Action Uninstall}catch{$refused=$_.Exception.Message -match 'occupied'}
+  Check ($refused -and (Test-Path $new) -and [IO.File]::ReadAllText($old) -eq 'FOREIGN REPLACEMENT') 'Uninstall overwrote foreign replacement'
+  Remove-Item $old
   & $installer -GamePath $game -Action Uninstall
   Check ((Get-FileHash $old).Hash -eq $oldHash -and -not(Test-Path $new)) 'Migration rollback did not restore both shortcut states'
   Check ((Get-FileHash (Join-Path $game 'moon-client-install.json')).Hash -eq $oldRecord) 'Migration rollback changed prior record'
