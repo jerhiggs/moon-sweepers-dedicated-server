@@ -106,7 +106,7 @@ function New-MoonRecovery([string]$GameDirectory,[string]$Directory,[string[]]$P
 function Read-MoonRecovery([string]$GameDirectory) {
     $journal=Join-Path $GameDirectory '.moon-client-recovery.json'
     Assert-MoonRegular $journal
-    $pending=Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json
+    $pending=Get-Content -LiteralPath $journal -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($pending.schema -ne 2 -or $pending.game_directory -ne $GameDirectory -or $pending.manifest_sha256 -notmatch '^[A-Fa-f0-9]{64}$') { throw 'Invalid recovery identity.' }
     $base=[IO.Path]::GetFullPath((Join-Path $GameDirectory '.moon-client-backups'))
     Assert-MoonRegular $base
@@ -225,6 +225,7 @@ function Get-MoonLookupResponse {
         $client=[Net.Http.HttpClient]::new($handler,$true)
         $client.Timeout=[TimeSpan]::FromMilliseconds($deadlineMs)
         $request=[Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Get,'https://moonsweepers.nocreepers.net/v1/server')
+        $request.Headers.UserAgent.ParseAdd('MoonSweepersJoin/1.0')
         $request.Headers.Accept.Add([Net.Http.Headers.MediaTypeWithQualityHeaderValue]::new('application/json'))
         $cache=[Net.Http.Headers.CacheControlHeaderValue]::new()
         $cache.NoCache=$true

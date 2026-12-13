@@ -39,6 +39,24 @@ try {
         Start-Process "$env:SystemRoot\explorer.exe" | Out-Null
         Start-Sleep -Seconds 2
     }
+    $probe=Join-Path $Fixture 'token-probe.ps1';$probeResult=Join-Path $Fixture 'token-probe.txt'
+    $probeCode=@'
+param($Output)
+try {
+ $ErrorActionPreference='Stop'
+ [IO.File]::WriteAllText($Output, 'PS entered; ')
+ Add-Type -AssemblyName System.Windows.Forms
+ $f=New-Object Windows.Forms.Form;$f.Dispose()
+ [IO.File]::AppendAllText($Output, 'Forms constructed; ')
+ $who=[Security.Principal.WindowsIdentity]::GetCurrent()
+ [IO.File]::AppendAllText($Output, 'identity='+$who.Name+'; session='+(Get-Process -Id $PID).SessionId)
+}catch{[IO.File]::AppendAllText($Output, ($_|Out-String));exit 1}
+'@
+    [IO.File]::WriteAllText($probe,$probeCode)
+    $probePid=[SetupLimitedToken]::Start("$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe",('-NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File "'+$probe+'" "'+$probeResult+'"'))
+    $probeProcess=Get-Process -Id $probePid
+    if($probeProcess.WaitForExit(15000)){Write-Output ('TOKEN PROBE EXIT '+$probeProcess.ExitCode)}else{Stop-Process -Id $probePid -Force;throw 'Token probe timed out'}
+    if(Test-Path $probeResult){Write-Output ('TOKEN PROBE '+(Get-Content $probeResult -Raw))}else{Write-Output 'TOKEN PROBE never entered PowerShell'}
     $p=Get-Process -Id ([SetupLimitedToken]::Start($Exe))
     $window=Wait-SetupGui
     Click-SetupButton $window 'Detect Steam' 'Steam/game discovery failed'

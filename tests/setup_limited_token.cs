@@ -20,7 +20,8 @@ public static class SetupLimitedToken {
  [DllImport("advapi32.dll",SetLastError=true)] static extern bool CreateRestrictedToken(IntPtr existing,uint flags,uint disableCount,SID_AND_ATTRIBUTES[] disable,uint deleteCount,IntPtr delete,uint restrictCount,IntPtr restrict,out IntPtr token);
  [DllImport("advapi32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool CreateProcessAsUser(IntPtr token,string app,StringBuilder command,IntPtr pa,IntPtr ta,bool inherit,uint flags,IntPtr environment,string cwd,ref STARTUPINFO start,out PROCESS_INFORMATION result);
  [DllImport("advapi32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool CreateProcessWithTokenW(IntPtr token,uint logon,string app,StringBuilder command,uint flags,IntPtr environment,string cwd,ref STARTUPINFO start,out PROCESS_INFORMATION result);
- public static int Start(string exe) {
+ public static int Start(string exe) { return Start(exe, ""); }
+ public static int Start(string exe, string arguments) {
   IntPtr original=IntPtr.Zero,limited=IntPtr.Zero,admin=IntPtr.Zero;
   try {
    if(!OpenProcessToken(GetCurrentProcess(),0xF01FF,out original))throw new Win32Exception();
@@ -29,8 +30,9 @@ public static class SetupLimitedToken {
    if(!CreateRestrictedToken(original,1,1,disable,0,IntPtr.Zero,0,IntPtr.Zero,out limited))throw new Win32Exception();
    var start=new STARTUPINFO();start.cb=Marshal.SizeOf(start);start.desktop="winsta0\\default";
    PROCESS_INFORMATION p;
-   if(!CreateProcessAsUser(limited,exe,new StringBuilder("\""+exe+"\""),IntPtr.Zero,IntPtr.Zero,false,0,IntPtr.Zero,null,ref start,out p)) {
-    if(!CreateProcessWithTokenW(limited,0,exe,new StringBuilder("\""+exe+"\""),0,IntPtr.Zero,null,ref start,out p))throw new Win32Exception();
+   if(!CreateProcessAsUser(limited,exe,new StringBuilder("\""+exe+"\" "+arguments),IntPtr.Zero,IntPtr.Zero,false,0,IntPtr.Zero,null,ref start,out p)) {
+    Console.WriteLine("Fixture CreateProcessAsUser failure: "+Marshal.GetLastWin32Error());
+    if(!CreateProcessWithTokenW(limited,0,exe,new StringBuilder("\""+exe+"\" "+arguments),0,IntPtr.Zero,null,ref start,out p))throw new Win32Exception();
    }
    CloseHandle(p.thread);CloseHandle(p.process);return (int)p.pid;
   } finally {if(admin!=IntPtr.Zero)LocalFree(admin);if(limited!=IntPtr.Zero)CloseHandle(limited);if(original!=IntPtr.Zero)CloseHandle(original);}

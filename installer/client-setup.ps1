@@ -54,11 +54,15 @@ function New-MoonSetupWindow {
     $path.SetBounds(20,87,720,30);$path.ReadOnly=$true;$path.Text='Detect Steam to check your registered game.'
     $form.Controls.Add($path)
     $label=New-Object Windows.Forms.Label
-    $label.SetBounds(20,132,710,22);$label.Text='Server ID (snapshot only; ask your host after a server restart):'
+    $label.SetBounds(20,132,710,22);$label.Text='Jeremy'+[char]0x2019+'s Moon Sweepers - automatic fresh server discovery'
     $form.Controls.Add($label)
     $server=New-Object Windows.Forms.TextBox
-    $server.SetBounds(20,159,330,30);$server.MaxLength=17;$server.Text='90299521257916427'
+    $server.SetBounds(20,165,330,30);$server.MaxLength=17;$server.Text='';$server.Enabled=$false
     $form.Controls.Add($server)
+    $manual=New-Object Windows.Forms.CheckBox
+    $manual.SetBounds(370,165,370,30);$manual.Text='Advanced: explicit manual server ID'
+    $manual.Add_CheckedChanged({param($sender,$e) $sender.FindForm().Tag.server.Enabled=$sender.Checked})
+    $form.Controls.Add($manual)
     $notice=New-Object Windows.Forms.Label
     $notice.SetBounds(20,204,720,58)
     $notice.Text="Install creates a desktop Join shortcut; it does not start the game.`r`nYour password is prompted privately by the game adapter. Never enter it here."
@@ -71,7 +75,7 @@ function New-MoonSetupWindow {
     $footer.SetBounds(20,497,720,45)
     $footer.Text='Recover finishes an interrupted rollback. Uninstall undoes the latest install/upgrade; repeat to undo older owned versions. Backups are retained. Keep this EXE for maintenance.'
     $form.Controls.Add($footer)
-    $view=[pscustomobject]@{form=$form;path=$path;server=$server;status=$status;buttons=@();busy=$false}
+    $view=[pscustomobject]@{form=$form;path=$path;server=$server;manual=$manual;status=$status;buttons=@();busy=$false}
     $form.Tag=$view
     $captions=@('Detect Steam','Install + shortcut','Update shortcut','Join now...','Recover','Uninstall / undo')
     $actions=@('Detect','Install','Shortcut','Launch','Recover','Uninstall')
@@ -95,13 +99,15 @@ function New-MoonSetupWindow {
                     $view.path.Text=$registered.game
                     $view.status.Text='Registered Steam game found. Install checks the exact supported game hash and refuses an active game or foreign adapter.'
                 } elseif ($action -eq 'Launch') {
-                    $choice=[Windows.Forms.MessageBox]::Show($view.form,'Update your shortcut to the displayed server ID and start Moon Sweepers now? The game may update its own saves during play. Setup never changes saves.','Confirm Join',[Windows.Forms.MessageBoxButtons]::YesNo,[Windows.Forms.MessageBoxIcon]::Question,[Windows.Forms.MessageBoxDefaultButton]::Button2)
+                    $choice=[Windows.Forms.MessageBox]::Show($view.form,'Join the selected server now? Automatic mode checks fresh server details on every join and never uses an old ID when unavailable. The game may update its own saves during play; setup never changes saves.','Confirm Join',[Windows.Forms.MessageBoxButtons]::YesNo,[Windows.Forms.MessageBoxIcon]::Question,[Windows.Forms.MessageBoxDefaultButton]::Button2)
                     if ($choice -eq [Windows.Forms.DialogResult]::Yes) {
-                        $null=Invoke-MoonSetup -Action Shortcut -ServerId $view.server.Text
+                        if($view.manual.Checked){$null=Invoke-MoonSetup -Action Shortcut -ServerId $view.server.Text}
+                        else{$null=Invoke-MoonSetup -Action Shortcut -Profile jeremy}
                         $view.status.Text=(@(Invoke-MoonSetup -Action Launch -Consent) -join "`r`n")
                     } else {$view.status.Text='Join cancelled. No game started and no target changed.'}
                 } elseif ($action -in @('Install','Shortcut')) {
-                    $view.status.Text=(@(Invoke-MoonSetup -Action $action -ServerId $view.server.Text) -join "`r`n")
+                    if($view.manual.Checked){$view.status.Text=(@(Invoke-MoonSetup -Action $action -ServerId $view.server.Text) -join "`r`n")}
+                    else{$view.status.Text=(@(Invoke-MoonSetup -Action $action -Profile jeremy) -join "`r`n")}
                 } else {
                     $view.status.Text=(@(Invoke-MoonSetup -Action $action) -join "`r`n")
                 }
