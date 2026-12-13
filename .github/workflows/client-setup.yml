@@ -38,7 +38,7 @@ jobs:
         shell: powershell
         run: |
           $failed=@()
-          foreach($test in @('client_discovery_test.ps1','client_profile_test.ps1','client_setup_form_test.ps1','client_transport_test.ps1','client_setup_exe_test.ps1','client_automatic_exe_test.ps1')) {
+          foreach($test in @('client_setup_flow_test.ps1','client_automatic_exe_test.ps1','client_discovery_test.ps1','client_profile_test.ps1','client_setup_form_test.ps1','client_transport_test.ps1','client_setup_exe_test.ps1')) {
             & powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path tests $test)
             if($LASTEXITCODE -ne 0){$failed+=$test}
           }

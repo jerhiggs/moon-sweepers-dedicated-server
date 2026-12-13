@@ -7,7 +7,7 @@ Add-Type -Path (Join-Path $PSScriptRoot 'setup_limited_token.cs')
 $root=Join-Path $env:TEMP ('Moon Auto '+[Guid]::NewGuid().ToString('N'))
 $game=Join-Path $root 'steamapps/common/MoonSweepers'
 New-Item -ItemType Directory $game -Force|Out-Null
-$state=$null;$p=$null;$shortcut=$null
+$state=$null;$p=$null;$shortcut=$null;$child=$null
 $key='HKCU:\Software\Valve\Steam'
 $oldModulePath=$env:PSModulePath;$oldFixture=$env:MOON_FIXTURE_ROOT
 if(Test-Path $key){throw 'Refusing real Steam registration'}
@@ -15,6 +15,13 @@ $evidence=Join-Path (Split-Path $PSScriptRoot) '.private/windows-exe'
 $exe=Join-Path $root 'exact-candidate.exe'
 Copy-Item (Join-Path $evidence 'MoonSweepers-Client-Setup.exe') $exe
 $exeHash=(Get-FileHash $exe).Hash
+Add-Type @'
+using System;using System.Text;using System.Runtime.InteropServices;
+public static class AutoPaths {
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]static extern uint GetLongPathName(string p,StringBuilder b,uint n);
+ public static string Canonical(string p){var b=new StringBuilder(32768);var n=GetLongPathName(p,b,32768);if(n==0||n>=32768)throw new System.ComponentModel.Win32Exception();return b.ToString();}
+}
+'@
 function Wait-Window([string]$Title) {
  $until=[DateTime]::UtcNow.AddSeconds(20)
  do{$windows=@(Get-SetupWindows|Where-Object {$_.title -match $Title});if($windows.Count){return $windows[0]};Start-Sleep -Milliseconds 100}while([DateTime]::UtcNow -lt $until)
@@ -66,6 +73,10 @@ try {
  Copy-Item (Join-Path $PSScriptRoot 'fixture-boundary.psm1') (Join-Path $module 'FixtureBoundary.psm1')
  [IO.File]::WriteAllText((Join-Path $module 'CimCmdlets.psd1'),"@{RootModule='FixtureBoundary.psm1';ModuleVersion='1.0.0';FunctionsToExport=@('Get-CimInstance','Get-FileHash','Get-Process');CmdletsToExport=@();AliasesToExport=@()}")
  $env:MOON_FIXTURE_ROOT=$root;$env:PSModulePath=$modules+';'+$oldModulePath
+ # Standalone launcher parses its record before its first CIM call.
+ $utility=Join-Path $modules 'Microsoft.PowerShell.Utility';New-Item -ItemType Directory $utility -Force | Out-Null
+ Copy-Item (Join-Path $PSScriptRoot 'fixture-boundary.psm1') (Join-Path $utility 'FixtureBoundary.psm1')
+ [IO.File]::WriteAllText((Join-Path $utility 'Microsoft.PowerShell.Utility.psd1'),"@{RootModule='FixtureBoundary.psm1';ModuleVersion='1.0.0';FunctionsToExport=@('ConvertFrom-Json','Get-CimInstance','Get-FileHash','Get-Process');CmdletsToExport=@();AliasesToExport=@()}")
  # Demonstrate boundary discovery in a genuine clean built-in Windows PowerShell.
  $preflight=Join-Path $root 'autoload.ps1'
  [IO.File]::WriteAllText($preflight,('$ErrorActionPreference=''Stop''; Add-Type -AssemblyName System.Windows.Forms; $null=Get-CimInstance Win32_Process -Filter "ProcessId=$PID"; if((Get-FileHash -LiteralPath (Join-Path $env:MOON_FIXTURE_ROOT ''steamapps/common/MoonSweepers/GameAssembly.dll'')).Hash -ne ''F76BD4F373CCE1A0CBFD9776AEC62C4CC3F81DB83AA64F4F889023C014744E59''){throw ''Boundary shim not active''}; Write-Output ''PASS external OS-boundary shim autoload'''))
@@ -84,7 +95,9 @@ try {
  $shortcut=$record.shortcut_path
  Check ([IO.Path]::GetFileName($shortcut) -eq ('Join Jeremy'+[char]0x2019+'s Moon Sweepers.lnk')) 'Wrong actual desktop shortcut name'
  $link=(New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
- Check ($link.Arguments.Contains((Join-Path $game 'moon-client-launch.ps1')) -and -not $link.Arguments.Contains($exe)) 'Shortcut is not persistent'
+ $parsed=[regex]::Match($link.Arguments,'^-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "([^"]+)" -ShowErrors$')
+ Check $parsed.Success 'Shortcut command shape differs'
+ Check ([AutoPaths]::Canonical($parsed.Groups[1].Value) -eq [AutoPaths]::Canonical((Join-Path $game 'moon-client-launch.ps1'))) 'Shortcut is not persistent'
  Click $window 'Join now...';$confirm=Wait-Window '^Confirm Join$';[void][SetupWindows]::PostMessage($confirm.handle,0x111,[IntPtr]7,[IntPtr]::Zero)
  Wait-Status $window 'Join cancelled';Check (@(Launches).Count -eq 0 -and @(Requests).Count -eq 0) 'Cancel contacted/started server'
  foreach($pair in @(@('A','90071992547422265'),@('B','90071992547464241'))) {
@@ -106,7 +119,7 @@ try {
  Remove-Item $exe
  # ShellExecute the actual .lnk under the same restricted player, not a reconstructed launch.
  $invoke=Join-Path $root 'click-shortcut.ps1'
- [IO.File]::WriteAllText($invoke,('Start-Process -FilePath '''+$shortcut.Replace("'","''")+''' -Wait'))
+ [IO.File]::WriteAllText($invoke,('$launch=Start-Process -FilePath '''+$shortcut.Replace("'","''")+''' -PassThru; $launch.WaitForExit(); exit $launch.ExitCode'))
  foreach($mode in @('A','B')+$negativeModes) {
   Set-JoinMode $mode;$before=@(Launches).Count;$requestsBefore=@(Requests).Count
   $child=Get-Process -Id ([SetupLimitedToken]::Start("$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe",('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+$invoke+'"')))
@@ -114,7 +127,7 @@ try {
   if($mode -in @('A','B')) {
    $id='90071992547422265';if($mode -eq 'B'){$id='90071992547464241'}
    Assert-Launch $id $before
-   Check ($child.WaitForExit(15000)) 'Persistent shortcut did not complete';Stop-InertGame
+   Check ($child.WaitForExit(15000) -and $child.ExitCode -eq 0) 'Persistent shortcut did not complete';Stop-InertGame
   }else{
    $errorWindow=Wait-Window '^Moon Sweepers - Join server$'
    Check ((Get-ChildrenText $errorWindow.handle) -match 'unavailable.*No saved server ID was used') ('Shortcut unfriendly '+$mode)
@@ -131,12 +144,16 @@ try {
  $result=[ordered]@{commit=$env:GITHUB_SHA;exe_sha256=$exeHash.ToLower();exact_exe_gui_install=$true;exe_rotation=$true;persistent_shortcut_rotation=$true;exe_deleted=$true;extraction_removed=$true;negative_modes=$negativeModes;request_count=$requests.Count;synthetic_save_unchanged=$true;mock_boundaries=@('inert GameAssembly identity','inert game adapter-module observation');native_adapter_or_multiplayer_validated=$false}
  $result|ConvertTo-Json -Depth 4|Set-Content (Join-Path $evidence 'automatic-join-result.json') -Encoding UTF8
  Write-Output ('PASS EXACT EXE AND PERSISTENT SHORTCUT '+($result|ConvertTo-Json -Compress -Depth 4))
+}catch{
+ Write-Output ('ORIGINAL FAILURE '+$_.Exception.Message+'; windows '+(@(Get-SetupWindows|ForEach-Object{$_.title+':'+(Get-ChildrenText $_.handle)}) -join '; '))
+ throw
 }finally{
+ if($child -and -not $child.HasExited){& taskkill.exe /PID $child.Id /T /F|Out-Null}
  if($p -and -not $p.HasExited){& taskkill.exe /PID $p.Id /T /F|Out-Null}
  Stop-InertGame
  $env:PSModulePath=$oldModulePath;$env:MOON_FIXTURE_ROOT=$oldFixture
  Stop-LookupFixture $state
  if(Test-Path $key){Remove-Item $key -Recurse -Force}
  if($shortcut -and (Test-Path $shortcut)){Remove-Item $shortcut}
- Remove-Item $root -Recurse -Force
+ Remove-Item $root -Recurse -Force -ErrorAction Continue
 }
