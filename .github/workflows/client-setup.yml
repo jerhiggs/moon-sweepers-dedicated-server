@@ -18,6 +18,7 @@ jobs:
         shell: powershell
         run: |
 
+          ./tests/lookup_fixture_diagnostics_test.ps1
           ./tests/client_identity_test.ps1
           ./tests/client_setup_ui_test.ps1
           # Profile/form evolution red gates run after the exact payload build.
@@ -63,6 +64,7 @@ jobs:
             .private/windows-exe/actual-setup-ui.png
             .private/windows-exe/windows-result.json
             .private/windows-exe/automatic-join-result.json
+            .private/windows-exe/lookup-fixture-diagnostics/*.json
       - name: Upload exact tested self-contained experimental setup
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
