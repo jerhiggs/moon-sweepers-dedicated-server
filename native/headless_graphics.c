@@ -192,7 +192,7 @@ bool moon_install_headless_graphics(HMODULE module,void (*log_message)(const cha
 }
 void moon_headless_frame_limit(void) {
  if(!frame_rate)return;
- int frames=30,zero=0;Obj *exception=NULL;void *args[]={&frames};
+ int frames=60,zero=0;Obj *exception=NULL;void *args[]={&frames};
  g.runtime_invoke(frame_rate,NULL,args,&exception);
  if(vsync){args[0]=&zero;g.runtime_invoke(vsync,NULL,args,&exception);}
 }

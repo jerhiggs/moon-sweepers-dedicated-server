@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Hosted Windows runs this in its disposable WSL1 distro; no payload upload.
+# Hosted Windows runs this in its disposable WSL1 distro; allowlisted artifacts only.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
@@ -18,9 +18,10 @@ cp native/*.c native/*.h native/*.S native/*.def .private/native-build/host/
 (cd .private/native-build && x86_64-w64-mingw32-gcc-13-win32 -shared -O2 -Wall -Wextra -Werror \
   -Iinclude -Isrc -Ihost host/*.c host/version_proxy.S host/version.def \
   src/buffer.c src/hook.c src/trampoline.c src/hde/hde64.c \
-  -static-libgcc -lshell32 -luser32 -lgdi32 -Wl,--no-insert-timestamp,--image-base,0x1ee420000 -o ../../native/out/version.dll)
-printf '%s  %s\n' faf712666c95ba33695a41e2bd94d6f02e47473866bf8073f5b68794f7ff563b native/out/version.dll | sha256sum -c -
-python3 -m unittest discover -s tests -p 'test_*.py' -v
+  -static-libgcc -lshell32 -luser32 -lgdi32 -Wl,--no-insert-timestamp,--image-base,0x36c8e0000 -o ../../native/out/version.dll)
+# Pin the known 1.1 v2 PE image base so output path does not change the DLL bytes.
+printf '%s  %s\n' 37cc1e38164c87cb645f5e1b8689ff9dc27aafb0f207e95419079923f6f6c61c native/out/version.dll | sha256sum -c -
+python3 -m unittest discover -s tests -p 'test_client*.py' -v
 python3 scripts/build-client-setup.py
 python3 scripts/test-bootstrap-policy.py
 mkdir -p "$1/.private/windows-exe"

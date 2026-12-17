@@ -1,7 +1,7 @@
 name: Client setup EXE checks
 on:
   push:
-    branches: [feat/client-setup-exe]
+    branches: [main, feat/client-setup-exe, feat/client-1.1-release]
   workflow_dispatch:
 permissions:
   contents: read
@@ -63,4 +63,15 @@ jobs:
             .private/windows-exe/actual-setup-ui.png
             .private/windows-exe/windows-result.json
             .private/windows-exe/automatic-join-result.json
-      # No EXE/DLL artifacts or releases: redistribution permission unresolved.
+      - name: Upload exact tested self-contained experimental setup
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: moon-sweepers-client-0.2.0-preview.1-${{ github.sha }}
+          if-no-files-found: error
+          include-hidden-files: true
+          path: |
+            .private/windows-exe/MoonSweepers-Client-Setup.exe
+            .private/windows-exe/SHA256SUMS
+            .private/windows-exe/payload-manifest.json
+      # Publication is separately authorized and handled by the release owner.
+      # This workflow does not push images, create releases, or grant third-party rights.

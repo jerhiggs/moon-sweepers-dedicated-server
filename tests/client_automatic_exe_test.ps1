@@ -83,7 +83,7 @@ try {
  [IO.File]::WriteAllText((Join-Path $utility 'Microsoft.PowerShell.Utility.psd1'),"@{RootModule='FixtureBoundary.psm1';ModuleVersion='1.0.0';FunctionsToExport=@('ConvertFrom-Json','Get-CimInstance','Get-FileHash','Get-Process');CmdletsToExport=@();AliasesToExport=@()}")
  # Demonstrate boundary discovery in a genuine clean built-in Windows PowerShell.
  $preflight=Join-Path $root 'autoload.ps1'
- [IO.File]::WriteAllText($preflight,('$ErrorActionPreference=''Stop''; Add-Type -AssemblyName System.Windows.Forms; $null=Get-CimInstance Win32_Process -Filter "ProcessId=$PID"; if((Get-FileHash -LiteralPath (Join-Path $env:MOON_FIXTURE_ROOT ''steamapps/common/MoonSweepers/GameAssembly.dll'')).Hash -ne ''F76BD4F373CCE1A0CBFD9776AEC62C4CC3F81DB83AA64F4F889023C014744E59''){throw ''Boundary shim not active''}; Write-Output ''PASS external OS-boundary shim autoload'''))
+ [IO.File]::WriteAllText($preflight,('$ErrorActionPreference=''Stop''; Add-Type -AssemblyName System.Windows.Forms; $null=Get-CimInstance Win32_Process -Filter "ProcessId=$PID"; if((Get-FileHash -LiteralPath (Join-Path $env:MOON_FIXTURE_ROOT ''steamapps/common/MoonSweepers/GameAssembly.dll'')).Hash -ne ''900ec63617214d282f0c6d932d75953f6b0a06b4390816268a896054ca6077c7''){throw ''Boundary shim not active''}; Write-Output ''PASS external OS-boundary shim autoload'''))
  & powershell.exe -NoLogo -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File $preflight
  Check ($LASTEXITCODE -eq 0) 'Clean-process external shim preflight failed'
  $state=Start-LookupFixture $root
@@ -91,7 +91,7 @@ try {
  $priorTemp=@(Get-ChildItem $env:TEMP -Directory -Filter 'MoonSweepers-Client-*'|ForEach-Object{$_.FullName})
  $p=Get-Process -Id ([SetupLimitedToken]::Start($exe))
  $null=$p.Handle
- $window=(Wait-Window 'private candidate').handle
+ $window=(Wait-Window 'experimental preview').handle
  Click $window 'Install + shortcut';Wait-Status $window 'Reversible candidate installed'
  Check (@(Launches).Count -eq 0) 'Install automatically launched game'
  $recordPath=Join-Path $game 'moon-client-install.json';$record=Get-Content $recordPath -Raw -Encoding UTF8|ConvertFrom-Json

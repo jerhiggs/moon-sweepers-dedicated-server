@@ -289,7 +289,7 @@ static void host_tick(void) {
  else if(!q.steam)transition("waiting-steam");
  else if(!q.lobby&&!q.busy&&!q.loading&&now>=retry_at&&(q.menu||q.game)) {
   if(q.menu){void *args[]={&host_slot};call(methods.set_slot,NULL,args,&ok);}
-  int capacity=16;void *args[]={&privacy,&capacity};call(methods.create,NULL,args,&ok);
+  int capacity=16;void *args[]={&privacy,&capacity,NULL};call(methods.create,NULL,args,&ok);
   transition(ok?"creating-lobby":"managed-error");deadline=now+45000;retry_at=now+30000;direct_load=false;
  }
  else if(q.lobby&&q.host&&!q.busy&&q.menu&&strcmp(phase,"starting-world")!=0) {
@@ -327,6 +327,27 @@ static bool add_hook(const char *type,const char *name,int count,void *replaceme
  result=MH_EnableHook(code);if(result!=MH_OK&&result!=MH_ERROR_ENABLED){error(MH_StatusToString(result));return false;}
  return true;
 }
+static void dump_startup_abi(void) {
+ static volatile LONG dumped;
+ char enabled[8];env_text("MOON_DUMP_METHODS",enabled,sizeof(enabled));
+ if(strcmp(enabled,"1")!=0||InterlockedCompareExchange(&dumped,1,0))return;
+ const char *types[]={"MoonSteam","MoonSession","MoonSaveSlots","MoonSteamLobby","MoonCrewSession","MoonCrewSession/CrewJoin","MoonNewHire","MoonCleanMask","MoonMainMenu","MoonStudioIntro","MoonLoadingScreen","MoonWorld"};
+ unsigned budget=2000;
+ for(unsigned t=0;t<sizeof(types)/sizeof(types[0])&&budget;t++) {
+  void *k=klass(types[t]);if(!k)continue;
+  void *it=NULL;const Method *m;
+  while(budget&&(m=api.class_get_methods(k,&it))) {
+   const char *name=api.method_get_name(m);
+   if(strcmp(types[t],"MoonWorld")==0&&strcmp(name,"SaveProgress")&&strcmp(name,"Initialize")&&strcmp(name,"RestoreRenderingBindings"))continue;
+   budget--;char line[2048];uint32_t impl=0,flags=api.method_get_flags(m,&impl),count=api.method_get_param_count(m);
+   int n=snprintf(line,sizeof(line),"startup-abi: %s.%s%s(",types[t],(flags&0x10)?"static ":"",api.method_get_name(m));
+   for(uint32_t i=0;i<count&&n>0&&n<(int)sizeof(line)-256;i++) {char *p=api.type_get_name(api.method_get_param(m,i));n+=snprintf(line+n,sizeof(line)-n,"%s%s",i?", ":"",p?p:"?");api.free(p);}
+   char *ret=api.type_get_name(api.method_get_return_type(m));
+   if(n>0&&n<(int)sizeof(line)-128)snprintf(line+n,sizeof(line)-n,") -> %s",ret?ret:"?");
+   api.free(ret);note(line);
+  }
+ }
+}
 static bool install_game_hooks(void) {
  if(installed)return true;
  if(install_failed)return false;
@@ -334,13 +355,22 @@ static bool install_game_hooks(void) {
  /* Hash on the observed Unity invocation thread, not before arming the early
     resolver hook: hashing on the loader worker races Unity startup. */
  if(!MoonBuild_Initialize()){error("Unknown GameAssembly SHA256; refusing hooks");InterlockedExchange(&install_failed,1);InterlockedExchange(&installing,0);transition("unsupported-build");write_state((State){0});return false;}
+ if(strcmp(MoonBuild_Version(),"1.1")==0)note("WARNING: UNSUPPORTED EXPERIMENTAL Moon Sweepers 1.1 / build 27483193; exact-hash opt-in; runtime compatibility unverified");
  size_t count=0;const void **assemblies=api.domain_get_assemblies(api.domain_get(),&count);
  for(size_t i=0;i<count;i++){const void *image=api.assembly_get_image(assemblies[i]);if(strcmp(api.image_get_name(image),"Assembly-CSharp.dll")==0){game_image=image;break;}}
  if(!game_image){InterlockedExchange(&installing,0);return false;}
+ dump_startup_abi();
 #define METHOD(member,type,name,argc) do{methods.member=method(type,name,argc);if(!method_code(methods.member)){error("Missing method " type "." name);InterlockedExchange(&installing,0);return false;}}while(0)
  METHOD(steam,"MoonSteam","get_Initialized",0);METHOD(menu,"MoonSession","get_InMenu",0);METHOD(game,"MoonSession","get_InGame",0);METHOD(loading,"MoonSession","get_Loading",0);
  METHOD(lobby,"MoonSteamLobby","get_InLobby",0);METHOD(host,"MoonSteamLobby","get_IsHost",0);METHOD(busy,"MoonSteamLobby","get_Busy",0);METHOD(shift,"MoonSteamLobby","get_ShiftStarted",0);
- METHOD(set_slot,"MoonSaveSlots","set_Active",1);METHOD(create,"MoonSteamLobby","Create",2);METHOD(set_ready,"MoonSteamLobby","SetReady",1);METHOD(start_shift,"MoonSteamLobby","StartShift",0);
+ METHOD(set_slot,"MoonSaveSlots","set_Active",1);METHOD(create,"MoonSteamLobby","Create",strcmp(MoonBuild_Version(),"1.1")==0?3:2);METHOD(set_ready,"MoonSteamLobby","SetReady",1);METHOD(start_shift,"MoonSteamLobby","StartShift",0);
+ {
+  const char *expected[]={"MoonCleaners.MoonSteamLobby.Privacy","System.Int32","System.String"};
+  uint32_t impl=0,count=api.method_get_param_count(methods.create);char *ret=api.type_get_name(api.method_get_return_type(methods.create));
+  bool compatible=(api.method_get_flags(methods.create,&impl)&0x10)&&ret&&strcmp(ret,"System.Void")==0;api.free(ret);
+  for(uint32_t i=0;i<count&&compatible;i++){char *p=api.type_get_name(api.method_get_param(methods.create,i));compatible=p&&strcmp(p,expected[i])==0;api.free(p);}
+  if(!compatible){error("Incompatible MoonSteamLobby.Create signature");InterlockedExchange(&install_failed,1);InterlockedExchange(&installing,0);return false;}
+ }
  METHOD(load,"MoonSession","Load",1);METHOD(dismiss,"MoonNewHire","Dismiss",0);METHOD(crew_instance,"MoonCrewSession","get_Instance",0);
  METHOD(save_progress,"MoonWorld","SaveProgress",1);METHOD(quit_game,"MoonSession","QuitGame",0);
  if(!save_signature(methods.save_progress)){error("Incompatible SaveProgress signature; no save invocation allowed");InterlockedExchange(&install_failed,1);InterlockedExchange(&installing,0);return false;}

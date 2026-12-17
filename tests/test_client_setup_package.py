@@ -16,7 +16,7 @@ ALLOWLIST = (
     "native/out/version.dll", "THIRD_PARTY_NOTICES.md",
     "LICENSES/MinHook-LICENSE.txt", "CLIENT-SETUP.md",
 )
-ADAPTER_SHA256 = "faf712666c95ba33695a41e2bd94d6f02e47473866bf8073f5b68794f7ff563b"
+ADAPTER_SHA256 = "37cc1e38164c87cb645f5e1b8689ff9dc27aafb0f207e95419079923f6f6c61c"
 
 
 def pe_info(data):

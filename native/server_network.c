@@ -13,6 +13,7 @@
 #include "server_network.h"
 #include "client_password.h"
 #include "build_identity.h"
+#include "belt_diag.h"
 
 /* Public Steamworks SDK 1.57 ABI, matching this game's redistributable.
    These are transport/API structures, not guessed IL2CPP object layouts. */
@@ -417,6 +418,7 @@ static uint64_t __cdecl lobby_id(const Method *info){(void)info;return server_id
 static bool __cdecl lobby_member(uint64_t id,const Method *info){(void)info;return member(id);}
 static void __cdecl noop_static(const Method *info){(void)info;}
 static void __cdecl noop_create(int privacy,int capacity,const Method *info){(void)privacy;(void)capacity;(void)info;}
+static void __cdecl noop_create_password(int privacy,int capacity,Object *password,const Method *info){(void)privacy;(void)capacity;(void)password;(void)info;}
 static void __cdecl noop_privacy(int privacy,const Method *info){(void)privacy;(void)info;}
 static void __cdecl noop_ready(bool ready,const Method *info){(void)ready;(void)info;}
 static void __cdecl leave_direct(const Method *info){(void)info;if(mode==MODE_CLIENT)client_stopped=true;MoonNet_Shutdown();clear_members();phase("disconnected");}
@@ -437,13 +439,20 @@ static void packet_log(bool incoming,uint64_t remote,int channel,unsigned kind,i
  if(channel<1||channel>2||packet_logs[incoming?1:0][channel]++>=8)return;
  char text[192];snprintf(text,sizeof(text),"network: game %s peer=%llu channel=%d kind=0x%02x bytes=%d result=%d",incoming?"receive":"send",(unsigned long long)remote,channel,kind,bytes,result);report(text);
 }
+static MoonBeltPacket belt_packet(Object *data,int bytes,int channel,bool incoming,int reliable){
+ if(!MoonBelt_Enabled()||!data||channel!=1||bytes<2||bytes>65536)return (MoonBeltPacket){0};
+ uintptr_t length=il.array_length(data);if((uintptr_t)bytes>length)return (MoonBeltPacket){0};
+ return MoonBelt_PacketBegin((const uint8_t *)data+il.array_header(),(size_t)bytes,channel,incoming,reliable);
+}
 static bool __cdecl send_bytes(Object *self,uint64_t to,Object *data,int bytes,int channel,bool reliable,const Method *info){
- unsigned kind=packet_kind(data);bool result=real_send_bytes(self,to,data,bytes,channel,reliable,info);packet_log(false,to,channel,kind,bytes,result);return result;
+ MoonBeltPacket p=belt_packet(data,bytes,channel,false,reliable);
+ unsigned kind=packet_kind(data);bool result=real_send_bytes(self,to,data,bytes,channel,reliable,info);MoonBelt_PacketEnd(&p,result);packet_log(false,to,channel,kind,bytes,result);return result;
 }
 static void __cdecl receive_transfer(Object *self,uint64_t from,Object *data,const Method *info){
  packet_log(true,from,2,packet_kind(data),data?(int)il.array_length(data):0,true);real_receive_transfer(self,from,data,info);
 }
 static void __cdecl receive_world(Object *self,uint64_t from,Object *data,const Method *info){
+ if(MoonBelt_Enabled()&&data){uintptr_t n=il.array_length(data);if(n<=65536){MoonBeltPacket p=belt_packet(data,(int)n,1,true,-1);MoonBelt_PacketEnd(&p,-1);}}
  packet_log(true,from,1,packet_kind(data),data?(int)il.array_length(data):0,true);real_receive_world(self,from,data,info);
 }
 static void __cdecl steam_destroy(Object *self,const Method *info){MoonNet_Shutdown();uint8_t no=0;void *args[]={&no};call(game.set_initialized,NULL,args);real_steam_destroy(self,info);}
@@ -538,7 +547,9 @@ bool MoonNet_Install(const void *image,void (*log_line)(const char *)){
 #define OPTIONAL_HOOK(k,name,n,fn) do{if(method(k,name,n)){if(!hook_method(k,name,n,fn,NULL)){report("Network hook failed: " name);ok=false;}}}while(0)
  OPTIONAL_HOOK(game.lobby_class,"CanExchangeWith",1,lobby_member);OPTIONAL_HOOK(game.crew_class,"FromMember",1,lobby_member);
 #undef OPTIONAL_HOOK
- HOOK(game.lobby_class,"UpdatePresence",0,noop_static);HOOK(game.lobby_class,"ShareLook",0,noop_static);HOOK(game.lobby_class,"InviteFriends",0,noop_static);HOOK(game.lobby_class,"PublishRemovals",0,noop_static);HOOK(game.lobby_class,"Create",2,noop_create);HOOK(game.lobby_class,"SetPrivacy",1,noop_privacy);HOOK(game.lobby_class,"SetReady",1,noop_ready);HOOK(game.lobby_class,"StartShift",0,start_shift);HOOK(game.lobby_class,"Leave",0,leave_direct);
+ HOOK(game.lobby_class,"UpdatePresence",0,noop_static);HOOK(game.lobby_class,"ShareLook",0,noop_static);HOOK(game.lobby_class,"InviteFriends",0,noop_static);HOOK(game.lobby_class,"PublishRemovals",0,noop_static);
+ if(strcmp(MoonBuild_Version(),"1.1")==0){HOOK(game.lobby_class,"Create",3,noop_create_password);}else{HOOK(game.lobby_class,"Create",2,noop_create);}
+ HOOK(game.lobby_class,"SetPrivacy",1,noop_privacy);HOOK(game.lobby_class,"SetReady",1,noop_ready);HOOK(game.lobby_class,"StartShift",0,start_shift);HOOK(game.lobby_class,"Leave",0,leave_direct);
  if(!hook_method(game.crew_class,"SendBytes",5,send_bytes,(void **)&real_send_bytes)||!hook_method(game.crew_class,"ReceiveTransfer",2,receive_transfer,(void **)&real_receive_transfer)||!hook_method(game.crew_class,"ReceiveWorld",2,receive_world,(void **)&real_receive_world))ok=false;
  if(mode==MODE_SERVER){
   HOOK(klass("MoonSteam"),"StartSteam",0,server_start_steam);
@@ -553,6 +564,7 @@ bool MoonNet_Install(const void *image,void (*log_line)(const char *)){
  }
 #undef HOOK
  if(!ok){phase("network-hook-failed");return false;}installed=true;
+ MoonBelt_Install(game_module,game_image,mode==MODE_SERVER,report);
  if(mode==MODE_SERVER&&!steam_token_valid)report("Invalid MOON_STEAM_TOKEN ignored: the server logs on anonymously");
  if(mode==MODE_SERVER&&allowlist_set&&!allowlist_valid)report("Invalid MOON_ALLOWED_STEAM_IDS: all player authentication is blocked");
  phase(mode==MODE_SERVER?"server-waiting-start":"client-waiting-steam");return true;
@@ -599,6 +611,7 @@ static void tick_client(void){
 }
 void MoonNet_Tick(void){if(!installed||shutdown_requested)return;if(mode==MODE_SERVER)tick_server();else if(mode==MODE_CLIENT)tick_client();}
 void MoonNet_Shutdown(void){
+ MoonBelt_Stop();
  shutdown_requested=true;
  if(mode==MODE_SERVER&&server_started){for(unsigned i=0;i<MAX_PEERS;i++)if(peers[i].id)sdk.end_auth(server_api,peers[i].id);sdk.shutdown();server_started=false;backend_ready=false;}
  else if(mode==MODE_CLIENT&&user_api){if(client_connected)send_control(server_id,GOODBYE,NULL,0);if(client_ticket)sdk.cancel_ticket(user_api,client_ticket);client_ticket=0;client_connected=false;}

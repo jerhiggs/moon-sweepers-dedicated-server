@@ -121,7 +121,7 @@ try {
         $until=[DateTime]::UtcNow.AddSeconds(35);$windows=@()
         while($windows.Count -eq 0 -and [DateTime]::UtcNow -lt $until) {
             Start-Sleep -Milliseconds 250
-            $windows=@(Get-SetupWindows | Where-Object {$_.title -match 'private candidate'})
+            $windows=@(Get-SetupWindows | Where-Object {$_.title -match 'experimental preview'})
         }
         Check ($windows.Count -eq 1) 'Real EXE did not display expected candidate GUI'
         $w=$windows[0]

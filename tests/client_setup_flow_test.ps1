@@ -37,7 +37,7 @@ function Get-CimInstance { if($global:SetupActive){[pscustomobject]@{ExecutableP
 function Get-FileHash {
     param($LiteralPath,$Algorithm)
     if([IO.Path]::GetFileName($LiteralPath) -eq 'GameAssembly.dll') {
-        $hash='UNSUPPORTED';if($global:SetupSupported){$hash='F76BD4F373CCE1A0CBFD9776AEC62C4CC3F81DB83AA64F4F889023C014744E59'}
+        $hash='UNSUPPORTED';if($global:SetupSupported){$hash='900ec63617214d282f0c6d932d75953f6b0a06b4390816268a896054ca6077c7'}
         return [pscustomobject]@{Hash=$hash}
     }
     Microsoft.PowerShell.Utility\Get-FileHash -LiteralPath $LiteralPath -Algorithm SHA256

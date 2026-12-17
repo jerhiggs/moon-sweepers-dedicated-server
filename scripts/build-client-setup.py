@@ -15,7 +15,8 @@ PAYLOAD_NAMES = (
     "native/out/version.dll", "THIRD_PARTY_NOTICES.md",
     "LICENSES/MinHook-LICENSE.txt", "CLIENT-SETUP.md",
 )
-ADAPTER_SHA256 = "faf712666c95ba33695a41e2bd94d6f02e47473866bf8073f5b68794f7ff563b"
+ADAPTER_SHA256 = "37cc1e38164c87cb645f5e1b8689ff9dc27aafb0f207e95419079923f6f6c61c"
+PACKAGE_VERSION = "0.2.0-client-preview.1"
 
 
 def read_regular(path):
@@ -156,7 +157,8 @@ def build(root=None):
             digest = hashlib.sha256(executable.read_bytes()).hexdigest()
             evidence = {
                 "schema": 1, "authenticode": "unsigned",
-                "status": "private candidate; packaging checks are not Windows or multiplayer acceptance",
+                "package_version": PACKAGE_VERSION,
+                "status": "experimental prerelease; packaging checks are not Windows or multiplayer acceptance",
                 "exe_sha256": digest,
                 "payload": [{"name": item["name"], "resource_id": item["id"],
                              "size": len(item["data"]), "sha256": item["sha256"]}
@@ -186,7 +188,7 @@ def main():
         parser.exit(1, f"Client setup build failed: {error}\n")
     print(result["exe"])
     print(result["sums"].read_text(), end="")
-    print("Authenticode: unsigned; private packaging candidate, not runtime acceptance.")
+    print("Authenticode: unsigned; experimental prerelease, not runtime acceptance.")
     print("Private evidence:", result["evidence"])
 
 

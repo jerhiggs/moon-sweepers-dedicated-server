@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "build_identity.h"
+#include "server_network.h"
 static char current_hash[65];
 static const char *current_version;
 bool MoonBuild_HashFile(const wchar_t *path,char hex[65]) {
@@ -24,6 +25,14 @@ done:
  if(provider)CryptReleaseContext(provider,0);
  return ok;
 }
+static bool experimental_server_enabled(void) {
+ char build[32]={0},dedicated[8]={0},connect[2]={0};
+ return GetEnvironmentVariableA("MOON_EXPERIMENTAL_BUILD",build,sizeof(build))==8&&
+  strcmp(build,"27483193")==0&&
+  GetEnvironmentVariableA("MOON_DEDICATED",dedicated,sizeof(dedicated))==1&&
+  strcmp(dedicated,"1")==0&&
+  GetEnvironmentVariableA("MOON_CONNECT",connect,sizeof(connect))==0;
+}
 const char *MoonBuild_Lookup(const char *hash) {
  static const struct {const char *hash,*version;} builds[]={
   {"14f711a6a3b1b7cd803a03f85cc6c6201c5b546ab9b90329533f5cb8ae2e7f13","1.0.5"},
@@ -32,6 +41,11 @@ const char *MoonBuild_Lookup(const char *hash) {
  };
  if(!hash)return NULL;
  for(unsigned i=0;i<sizeof(builds)/sizeof(builds[0]);i++)if(strcmp(hash,builds[i].hash)==0)return builds[i].version;
+ /* Exact experimental hash, explicit server opt-in or requested client join.
+    Steam may already be running, so client opt-in uses the existing role parser
+    rather than depending on an environment inherited from the launcher. */
+ if(strcmp(hash,"900ec63617214d282f0c6d932d75953f6b0a06b4390816268a896054ca6077c7")==0&&
+    ((MoonNet_IsDedicated()&&experimental_server_enabled())||MoonNet_IsClient()))return "1.1";
  return NULL;
 }
 bool MoonBuild_Initialize(void) {

@@ -11,7 +11,7 @@ function Assert-MoonSetupUser {
 }
 function Get-MoonSetupGame {
     try { return Get-MoonSteamInstall } catch {
-        throw ('Steam/game discovery failed. Sign in to Steam as this Windows user and install your licensed Moon Sweepers 1.0.7. Exactly one registered installation is required; copied folders are not supported. Details: '+$_.Exception.Message)
+        throw ('Steam/game discovery failed. Sign in to Steam as this Windows user and install your licensed Moon Sweepers 1.1. Exactly one registered installation is required; copied folders are not supported. Details: '+$_.Exception.Message)
     }
 }
 function Invoke-MoonSetupEngine {
@@ -34,7 +34,7 @@ function Invoke-MoonSetup {
     $registered=Get-MoonSetupGame
     if ($Action -in @('Install','Shortcut')) {
         $hash=(Get-FileHash -LiteralPath (Join-Path $registered.game 'GameAssembly.dll') -Algorithm SHA256).Hash
-        if ($hash -ne 'F76BD4F373CCE1A0CBFD9776AEC62C4CC3F81DB83AA64F4F889023C014744E59') { throw 'Unsupported game version. This candidate requires the licensed Moon Sweepers 1.0.7 build 27085255. No installation files were changed.' }
+        if ($hash -ne '900ec63617214d282f0c6d932d75953f6b0a06b4390816268a896054ca6077c7') { throw 'Unsupported game version. This experimental preview requires the licensed Moon Sweepers 1.1 build 27483193. No installation files were changed.' }
     }
     Invoke-MoonSetupEngine -Action $Action -GamePath $registered.game -ServerId $ServerId -ShortcutPath $ShortcutPath -Profile $Profile
 }
@@ -42,13 +42,13 @@ function New-MoonSetupWindow {
     Add-Type -AssemblyName System.Windows.Forms,System.Drawing
     [Windows.Forms.Application]::EnableVisualStyles()
     $form=New-Object Windows.Forms.Form
-    $form.Text='Moon Sweepers Client Setup - private candidate'
+    $form.Text='Moon Sweepers Client Setup v0.2.0-client-preview.1 - experimental preview'
     $form.ClientSize=New-Object Drawing.Size(760,550)
     $form.StartPosition='CenterScreen';$form.FormBorderStyle='FixedDialog';$form.MaximizeBox=$false
     $form.Font=New-Object Drawing.Font('Segoe UI',10)
     $heading=New-Object Windows.Forms.Label
     $heading.SetBounds(20,16,720,60)
-    $heading.Text="Install the client adapter for your licensed Moon Sweepers 1.0.7 (build 27085255).`r`nPrivate candidate: licensed multiplayer has NOT been validated."
+    $heading.Text="Install the client adapter for your licensed Moon Sweepers 1.1 (build 27483193).`r`nExperimental preview: licensed multiplayer has NOT been validated."
     $form.Controls.Add($heading)
     $path=New-Object Windows.Forms.TextBox
     $path.SetBounds(20,87,720,30);$path.ReadOnly=$true;$path.Text='Detect Steam to check your registered game.'
