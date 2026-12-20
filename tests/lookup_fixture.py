@@ -23,7 +23,7 @@ class Handler(BaseHTTPRequestHandler):
                                  'credentials': any(k in self.headers for k in ('Authorization', 'Cookie'))})+'\n')
         now = datetime.now(timezone.utc)
         data = dict(schema_version=1, ready=True, server_id='90071992547422265' if mode == 'A' else '90071992547464241',
-                    app_id='5335510', build_id='27483193',
+                    app_id='5335510', build_id='27529147',
                     observed_at=now.isoformat(timespec='milliseconds').replace('+00:00', 'Z'),
                     expires_at=(now+timedelta(seconds=30)).isoformat(timespec='milliseconds').replace('+00:00', 'Z'))
         code = 200

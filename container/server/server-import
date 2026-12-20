@@ -15,15 +15,20 @@ SUPPORTED_BUILDS = {
     "106b28aa7deef1054639a5f48c2c3ae9623a309e0e49631d8b5dfa29a6d5b88f": ("1.0.6", "26682829"),
 }
 EXPERIMENTAL_SHA256 = "f76bd4f373cce1a0cbfd9776aec62c4cc3f81db83aa64f4f889023c014744e59"
-ADAPTER_BASE = "d92af4989ed8e2c16ffadc53585faf905074ec5a"
+EXPERIMENTAL_BUILDS = {
+    EXPERIMENTAL_SHA256: ("1.0.7", "27085255"),
+    "900ec63617214d282f0c6d932d75953f6b0a06b4390816268a896054ca6077c7": ("1.1", "27483193"),
+    "f63f970255436884263318acca7ca5b41fa6257bd6a34f8109fd47131f803d00": ("1.1.1", "27529147"),
+}
+ADAPTER_BASE = "0cf32cf2f26d639148a79685ef55a49c334295af"
 FILES = ("MoonSweepers.exe", "GameAssembly.dll", "UnityPlayer.dll", "baselib.dll", "dstorage.dll", "dstoragecore.dll", "UnityCrashHandler64.exe")
 DIRECTORIES = ("MoonSweepers_Data", "D3D12")
 
 
 def experimental_enabled(digest):
     return (
-        digest == EXPERIMENTAL_SHA256
-        and os.environ.get("MOON_EXPERIMENTAL_BUILD") == "27085255"
+        digest in EXPERIMENTAL_BUILDS
+        and os.environ.get("MOON_EXPERIMENTAL_BUILD") == EXPERIMENTAL_BUILDS[digest][1]
         and os.environ.get("MOON_DEDICATED") == "1"
         and not os.environ.get("MOON_CONNECT")
     )
@@ -34,7 +39,8 @@ def build_info(digest):
         version, build = SUPPORTED_BUILDS[digest]
         return version, build, True
     if experimental_enabled(digest):
-        return "1.0.7", "27085255", False
+        version, build = EXPERIMENTAL_BUILDS[digest]
+        return version, build, False
     raise SystemExit("Unsupported binary or experimental opt-in missing")
 
 
@@ -67,7 +73,8 @@ def validate_game(root):
             "Use a server-module release that supports your installed game version. Existing saves were not changed."
         )
     if experimental_enabled(digest):
-        print("WARNING: UNSUPPORTED EXPERIMENTAL 1.0.7 / build 27085255; isolated test only.")
+        version, build, _ = build_info(digest)
+        print(f"WARNING: UNSUPPORTED EXPERIMENTAL {version} / build {build}; isolated test only.")
     return digest
 
 
@@ -112,7 +119,7 @@ def main():
                   "build_identity_source": "verified owned installation; exact binary hash pinned" if not supported else "upstream allowlist"}
         Path("/data/import-manifest.json").write_text(json.dumps(result, indent=2) + "\n")
         label = "supported" if supported else "UNSUPPORTED EXPERIMENTAL"
-        print(f"Imported {label} owned game: {len(files)} files, {total:,} bytes.")
+        print(f"Imported {label} {version} / build {build} owned game: {len(files)} files, {total:,} bytes.")
     finally:
         if stage is not None:
             shutil.rmtree(stage)

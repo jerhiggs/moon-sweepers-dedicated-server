@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 function Check($c,$m) { if (-not $c) { throw $m } }
 $view=New-MoonSetupWindow
 try {
-    Check ($view.form.Text -match 'v0.2.0-client-preview.1 - experimental preview') 'Experimental version label missing'
+    Check ($view.form.Text -match 'v0.2.1-client-preview.1 - experimental preview') 'Experimental version label missing'
     Check ($view.server.Text -eq '' -and -not $view.server.Enabled) 'Automatic default must not have a numeric snapshot'
     Check (-not $view.manual.Checked) 'Manual override must be opt-in'
     $view.manual.Checked=$true

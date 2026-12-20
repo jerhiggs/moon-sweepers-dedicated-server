@@ -10,7 +10,7 @@ foreach($p in @($global:ProfileSteam,(Join-Path $game 'MoonSweepers.exe'),(Join-
 function Get-ItemProperty{[pscustomobject]@{SteamExe=$global:ProfileSteam}}
 function Get-CimInstance{}
 function Get-FileHash{param($LiteralPath,$Algorithm)
- if([IO.Path]::GetFileName($LiteralPath) -eq 'GameAssembly.dll'){return [pscustomobject]@{Hash='900ec63617214d282f0c6d932d75953f6b0a06b4390816268a896054ca6077c7'}}
+ if([IO.Path]::GetFileName($LiteralPath) -eq 'GameAssembly.dll'){return [pscustomobject]@{Hash='f63f970255436884263318acca7ca5b41fa6257bd6a34f8109fd47131f803d00'}}
  Microsoft.PowerShell.Utility\Get-FileHash -LiteralPath $LiteralPath -Algorithm SHA256
 }
 $installer=Join-Path $PSScriptRoot '../scripts/install-client.ps1'

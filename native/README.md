@@ -5,19 +5,20 @@ adapts the owned game to an anonymous Steam GameServer host or direct-connect
 client. It contains our adapter code and MinHook, without game binaries, accounts,
 or copied game source. Runtime methods and fields are resolved through IL2CPP.
 
-Current client preview: exact Moon Sweepers **1.1 / Steam build 27483193**, metadata
-108, in explicit client-join mode. Dedicated 1.1 mode additionally requires
-`MOON_EXPERIMENTAL_BUILD=27483193`. This is experimental, not multiplayer acceptance.
-The older 1.0.5/1.0.6/1.0.7 native identities remain available for their existing modes.
+Current client preview: exact Moon Sweepers **1.1.1 / Steam build 27529147**,
+in explicit client-join mode. Dedicated 1.1.1 mode additionally requires
+`MOON_EXPERIMENTAL_BUILD=27529147`. This is experimental, not multiplayer acceptance.
+The older 1.0.5/1.0.6/1.0.7/1.1 identities remain available for their existing modes;
+1.1 dedicated mode still requires its own `MOON_EXPERIMENTAL_BUILD=27483193`.
 The import and client installation tools reject a different GameAssembly hash.
 Both players still need their own Steam accounts and game licenses. The server
 uses Valve's anonymous GameServer login and consumes no playing account.
 
 For the exact pinned client-release DLL and toolchain, use the recipe in
-[CLIENT-RELEASE-1.1.md](../CLIENT-RELEASE-1.1.md). All native translation units,
-including the 60-FPS change and old-build-only diagnostic modules, are retained
-byte-for-byte from the 1.1 v2 source. The old fixed-RVA diagnostics remain disabled
-on 1.1; both the lobby Create invoke and typed hook use its three-argument signature.
+[CLIENT-RELEASE-1.1.1.md](../CLIENT-RELEASE-1.1.1.md). Native translation units were
+copied from the isolated matching native candidate; the 60-FPS change and old-build
+diagnostic modules remain. Fixed-RVA diagnostics remain disabled on 1.1/1.1.1;
+both the lobby Create invoke and typed hook select the three-argument signature.
 
 For a generic source build (not guaranteed byte-identical to the release DLL),
 run from the repository root with Linux Docker:

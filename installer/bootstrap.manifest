@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="0.2.0.1" processorArchitecture="amd64" name="MoonSweepers.ClientSetup" type="win32"/>
-  <description>Moon Sweepers client setup 0.2.0-client-preview.1 (unsigned experimental preview)</description>
+  <assemblyIdentity version="0.2.1.1" processorArchitecture="amd64" name="MoonSweepers.ClientSetup" type="win32"/>
+  <description>Moon Sweepers client setup 0.2.1-client-preview.1 (unsigned experimental preview)</description>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>

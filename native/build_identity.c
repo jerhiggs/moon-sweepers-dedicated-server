@@ -25,10 +25,10 @@ done:
  if(provider)CryptReleaseContext(provider,0);
  return ok;
 }
-static bool experimental_server_enabled(void) {
+static bool experimental_server_enabled(const char *expected_build) {
  char build[32]={0},dedicated[8]={0},connect[2]={0};
  return GetEnvironmentVariableA("MOON_EXPERIMENTAL_BUILD",build,sizeof(build))==8&&
-  strcmp(build,"27483193")==0&&
+  strcmp(build,expected_build)==0&&
   GetEnvironmentVariableA("MOON_DEDICATED",dedicated,sizeof(dedicated))==1&&
   strcmp(dedicated,"1")==0&&
   GetEnvironmentVariableA("MOON_CONNECT",connect,sizeof(connect))==0;
@@ -45,7 +45,9 @@ const char *MoonBuild_Lookup(const char *hash) {
     Steam may already be running, so client opt-in uses the existing role parser
     rather than depending on an environment inherited from the launcher. */
  if(strcmp(hash,"900ec63617214d282f0c6d932d75953f6b0a06b4390816268a896054ca6077c7")==0&&
-    ((MoonNet_IsDedicated()&&experimental_server_enabled())||MoonNet_IsClient()))return "1.1";
+    ((MoonNet_IsDedicated()&&experimental_server_enabled("27483193"))||MoonNet_IsClient()))return "1.1";
+ if(strcmp(hash,"f63f970255436884263318acca7ca5b41fa6257bd6a34f8109fd47131f803d00")==0&&
+    ((MoonNet_IsDedicated()&&experimental_server_enabled("27529147"))||MoonNet_IsClient()))return "1.1.1";
  return NULL;
 }
 bool MoonBuild_Initialize(void) {

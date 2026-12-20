@@ -142,7 +142,7 @@ try {
     }
     $registered=Get-MoonSteamInstall
     if (-not $gameDirectory.Equals($registered.game,[StringComparison]::OrdinalIgnoreCase)) { throw 'GamePath is not the registered Steam installation. Copied-client launching is not supported.' }
-    $supported=@{'14F711A6A3B1B7CD803A03F85CC6C6201C5B546AB9B90329533F5CB8AE2E7F13'='1.0.5';'106B28AA7DEEF1054639A5F48C2C3AE9623A309E0E49631D8B5DFA29A6D5B88F'='1.0.6';'F76BD4F373CCE1A0CBFD9776AEC62C4CC3F81DB83AA64F4F889023C014744E59'='1.0.7 candidate';'900ec63617214d282f0c6d932d75953f6b0a06b4390816268a896054ca6077c7'='1.1 candidate'}
+    $supported=@{'14F711A6A3B1B7CD803A03F85CC6C6201C5B546AB9B90329533F5CB8AE2E7F13'='1.0.5';'106B28AA7DEEF1054639A5F48C2C3AE9623A309E0E49631D8B5DFA29A6D5B88F'='1.0.6';'F76BD4F373CCE1A0CBFD9776AEC62C4CC3F81DB83AA64F4F889023C014744E59'='1.0.7 candidate';'900ec63617214d282f0c6d932d75953f6b0a06b4390816268a896054ca6077c7'='1.1 candidate';'f63f970255436884263318acca7ca5b41fa6257bd6a34f8109fd47131f803d00'='1.1.1 candidate'}
     if (-not $supported.ContainsKey((Get-FileHash -LiteralPath (Join-Path $gameDirectory 'GameAssembly.dll') -Algorithm SHA256).Hash)) { throw 'Unknown game hash; no files changed.' }
     $makeShortcut=($Action -eq 'Shortcut' -or ($Action -eq 'Install' -and -not $NoDesktopShortcut -and ($ServerId -or $Profile -or (Get-RecordValue 'server_id') -or (Get-RecordValue 'join_profile'))))
     if ($Action -eq 'Shortcut') {

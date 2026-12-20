@@ -14,7 +14,7 @@ function Get-MoonSetupIdentity { [pscustomobject]@{elevated=$false;session=1;own
 $global:SetupCalled=$null
 function Get-MoonSteamInstall { [pscustomobject]@{steam='fixture-steam';game='fixture-game'} }
 function Assert-MoonClosed { }
-function Get-FileHash { [pscustomobject]@{Hash='900ec63617214d282f0c6d932d75953f6b0a06b4390816268a896054ca6077c7'} }
+function Get-FileHash { [pscustomobject]@{Hash='f63f970255436884263318acca7ca5b41fa6257bd6a34f8109fd47131f803d00'} }
 function Invoke-MoonSetupEngine { param($Action,$GamePath,$ServerId,$ShortcutPath) $global:SetupCalled=@($Action,$GamePath,$ServerId,$ShortcutPath) }
 Invoke-MoonSetup -Action Install -ServerId '90299467260829707' -ShortcutPath 'fixture-shortcut'
 Check ($global:SetupCalled[0] -eq 'Install' -and $global:SetupCalled[1] -eq 'fixture-game') 'Setup did not select registered game'
@@ -22,12 +22,12 @@ Check ($global:SetupCalled[2] -eq '90299467260829707') 'Server ID not forwarded 
 Write-Output 'PASS setup routes install without joining'
 function Get-FileHash { [pscustomobject]@{Hash='UNSUPPORTED'} }
 $global:SetupCalled=$null
-$refused=$false;try {Invoke-MoonSetup -Action Install -ServerId '90299467260829707'} catch {$refused=$_.Exception.Message -match '1.1'}
+$refused=$false;try {Invoke-MoonSetup -Action Install -ServerId '90299467260829707'} catch {$refused=$_.Exception.Message -match '1.1.1'}
 Check ($refused -and $null -eq $global:SetupCalled) 'Unsupported version must refuse before engine mutation'
 Invoke-MoonSetup -Action Recover
 Check ($global:SetupCalled[0] -eq 'Recover') 'Recovery should remain possible after game update'
-Write-Output 'PASS strict 1.1 install gate and recovery availability'
-function Get-FileHash { [pscustomobject]@{Hash='900ec63617214d282f0c6d932d75953f6b0a06b4390816268a896054ca6077c7'} }
+Write-Output 'PASS strict 1.1.1 install gate and recovery availability'
+function Get-FileHash { [pscustomobject]@{Hash='f63f970255436884263318acca7ca5b41fa6257bd6a34f8109fd47131f803d00'} }
 foreach ($bad in @('', '90299467260829707;start calc', '123', '00000000000000000')) {
     $global:SetupCalled=$null
     $refused=$false;try {Invoke-MoonSetup -Action Install -ServerId $bad} catch {$refused=$true}

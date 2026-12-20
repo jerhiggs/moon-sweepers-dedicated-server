@@ -15,7 +15,7 @@ function Reject-Lookup([string]$Name,[string]$Json,[DateTimeOffset]$Now) {
     Check ($failure.Exception.Message -ceq $script:FriendlyFailure) ($Name+' did not fail with the sanitized message')
 }
 function New-LookupJson([string]$Server='90071992547422265',[string]$Observed='2026-12-12T12:00:00Z',[string]$Expires='2026-12-12T12:01:00Z') {
-    return ('{"schema_version":1,"ready":true,"server_id":"'+$Server+'","app_id":"5335510","build_id":"27483193","observed_at":"'+$Observed+'","expires_at":"'+$Expires+'"}')
+    return ('{"schema_version":1,"ready":true,"server_id":"'+$Server+'","app_id":"5335510","build_id":"27529147","observed_at":"'+$Observed+'","expires_at":"'+$Expires+'"}')
 }
 $script:FriendlyFailure='Jeremy''s Moon Sweepers is unavailable or its server details could not be verified. Please try again shortly. No saved server ID was used.'
 $now=[DateTimeOffset]::Parse('2026-12-12T12:00:30Z',[Globalization.CultureInfo]::InvariantCulture)
@@ -36,13 +36,13 @@ $invalid=@{
     'single quotes'=$a.Replace('"',"'")
     'unknown key'=$a.Replace('}',',"extra":1}')
     'duplicate key'=$a.Replace('}',',"ready":true}')
-    'duplicate with missing key'=$a.Replace('"build_id":"27483193"','"app_id":"5335510"')
+    'duplicate with missing key'=$a.Replace('"build_id":"27529147"','"app_id":"5335510"')
     'escaped duplicate key'=$a.Replace('}',',"\u0072eady":true}')
     'escaped key'=$a.Replace('"ready"','"\u0072eady"')
     'case changed key'=$a.Replace('"ready"','"Ready"')
     'missing key'=$a.Replace(',"ready":true','')
-    'object value'=$a.Replace('"build_id":"27483193"','"build_id":{}')
-    'array value'=$a.Replace('"build_id":"27483193"','"build_id":[]')
+    'object value'=$a.Replace('"build_id":"27529147"','"build_id":{}')
+    'array value'=$a.Replace('"build_id":"27529147"','"build_id":[]')
     'oversized bytes'=($a+(' '*4096))
     'invalid UTF16'=($a+[string][char]0xd800)
 }
@@ -60,15 +60,15 @@ foreach ($field in @('server_id','app_id','build_id','observed_at','expires_at')
 }
 $invalid['unquoted server']=$a.Replace('"90071992547422265"','90071992547422265')
 $invalid['unquoted app']=$a.Replace('"5335510"','5335510')
-$invalid['unquoted build']=$a.Replace('"27483193"','27483193')
+$invalid['unquoted build']=$a.Replace('"27529147"','27529147')
 $invalid['wrong app']=$a.Replace('5335510','5335511')
-$invalid['wrong build']=$a.Replace('27483193','27085256')
+$invalid['wrong build']=$a.Replace('27529147','27085256')
 foreach ($server in @('85568392920051769','18014398509494329','162129586585350201','90071992547409920','9007199254742226','090071992547422265','9007199254742226a','9007199254742226'+[string][char]0x0661,'90071992547422265 ','+90071992547422265','9.0071992547422265e16','9007199254742226\u0035','99999999999999999')) {
     $invalid['invalid server '+$server]=New-LookupJson -Server $server
 }
 foreach ($name in $invalid.Keys) { Reject-Lookup $name $invalid[$name] $now }
 # JSON member order and legal JSON whitespace have no semantic significance.
-$reordered=" `t`r`n"+'{"expires_at":"2026-12-12T12:01:00Z", "observed_at":"2026-12-12T12:00:00Z", "ready":true, "build_id":"27483193", "app_id":"5335510", "server_id":"90071992547422265", "schema_version":1}'+"`n"
+$reordered=" `t`r`n"+'{"expires_at":"2026-12-12T12:01:00Z", "observed_at":"2026-12-12T12:00:00Z", "ready":true, "build_id":"27529147", "app_id":"5335510", "server_id":"90071992547422265", "schema_version":1}'+"`n"
 Check ((ConvertFrom-MoonLookup $reordered $now) -ceq '90071992547422265') 'member order / JSON whitespace'
 $exactLimit=$a+(' '*(4096-[Text.Encoding]::UTF8.GetByteCount($a)))
 Check ((ConvertFrom-MoonLookup $exactLimit $now) -ceq '90071992547422265') 'exact 4096 byte document'

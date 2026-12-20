@@ -356,6 +356,7 @@ static bool install_game_hooks(void) {
     resolver hook: hashing on the loader worker races Unity startup. */
  if(!MoonBuild_Initialize()){error("Unknown GameAssembly SHA256; refusing hooks");InterlockedExchange(&install_failed,1);InterlockedExchange(&installing,0);transition("unsupported-build");write_state((State){0});return false;}
  if(strcmp(MoonBuild_Version(),"1.1")==0)note("WARNING: UNSUPPORTED EXPERIMENTAL Moon Sweepers 1.1 / build 27483193; exact-hash opt-in; runtime compatibility unverified");
+ if(strcmp(MoonBuild_Version(),"1.1.1")==0)note("WARNING: UNSUPPORTED EXPERIMENTAL Moon Sweepers 1.1.1 / build 27529147; exact-hash opt-in; runtime compatibility unverified");
  size_t count=0;const void **assemblies=api.domain_get_assemblies(api.domain_get(),&count);
  for(size_t i=0;i<count;i++){const void *image=api.assembly_get_image(assemblies[i]);if(strcmp(api.image_get_name(image),"Assembly-CSharp.dll")==0){game_image=image;break;}}
  if(!game_image){InterlockedExchange(&installing,0);return false;}
@@ -363,7 +364,7 @@ static bool install_game_hooks(void) {
 #define METHOD(member,type,name,argc) do{methods.member=method(type,name,argc);if(!method_code(methods.member)){error("Missing method " type "." name);InterlockedExchange(&installing,0);return false;}}while(0)
  METHOD(steam,"MoonSteam","get_Initialized",0);METHOD(menu,"MoonSession","get_InMenu",0);METHOD(game,"MoonSession","get_InGame",0);METHOD(loading,"MoonSession","get_Loading",0);
  METHOD(lobby,"MoonSteamLobby","get_InLobby",0);METHOD(host,"MoonSteamLobby","get_IsHost",0);METHOD(busy,"MoonSteamLobby","get_Busy",0);METHOD(shift,"MoonSteamLobby","get_ShiftStarted",0);
- METHOD(set_slot,"MoonSaveSlots","set_Active",1);METHOD(create,"MoonSteamLobby","Create",strcmp(MoonBuild_Version(),"1.1")==0?3:2);METHOD(set_ready,"MoonSteamLobby","SetReady",1);METHOD(start_shift,"MoonSteamLobby","StartShift",0);
+ METHOD(set_slot,"MoonSaveSlots","set_Active",1);METHOD(create,"MoonSteamLobby","Create",(strcmp(MoonBuild_Version(),"1.1")==0||strcmp(MoonBuild_Version(),"1.1.1")==0)?3:2);METHOD(set_ready,"MoonSteamLobby","SetReady",1);METHOD(start_shift,"MoonSteamLobby","StartShift",0);
  {
   const char *expected[]={"MoonCleaners.MoonSteamLobby.Privacy","System.Int32","System.String"};
   uint32_t impl=0,count=api.method_get_param_count(methods.create);char *ret=api.type_get_name(api.method_get_return_type(methods.create));

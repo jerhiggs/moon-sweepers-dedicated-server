@@ -547,8 +547,10 @@ bool MoonNet_Install(const void *image,void (*log_line)(const char *)){
 #define OPTIONAL_HOOK(k,name,n,fn) do{if(method(k,name,n)){if(!hook_method(k,name,n,fn,NULL)){report("Network hook failed: " name);ok=false;}}}while(0)
  OPTIONAL_HOOK(game.lobby_class,"CanExchangeWith",1,lobby_member);OPTIONAL_HOOK(game.crew_class,"FromMember",1,lobby_member);
 #undef OPTIONAL_HOOK
- HOOK(game.lobby_class,"UpdatePresence",0,noop_static);HOOK(game.lobby_class,"ShareLook",0,noop_static);HOOK(game.lobby_class,"InviteFriends",0,noop_static);HOOK(game.lobby_class,"PublishRemovals",0,noop_static);
- if(strcmp(MoonBuild_Version(),"1.1")==0){HOOK(game.lobby_class,"Create",3,noop_create_password);}else{HOOK(game.lobby_class,"Create",2,noop_create);}
+ HOOK(game.lobby_class,"UpdatePresence",0,noop_static);HOOK(game.lobby_class,"ShareLook",0,noop_static);
+ if(strcmp(MoonBuild_Version(),"1.1.1")==0){HOOK(game.lobby_class,"InviteFriends",1,noop_privacy);}else{HOOK(game.lobby_class,"InviteFriends",0,noop_static);}
+ HOOK(game.lobby_class,"PublishRemovals",0,noop_static);
+ if(strcmp(MoonBuild_Version(),"1.1")==0||strcmp(MoonBuild_Version(),"1.1.1")==0){HOOK(game.lobby_class,"Create",3,noop_create_password);}else{HOOK(game.lobby_class,"Create",2,noop_create);}
  HOOK(game.lobby_class,"SetPrivacy",1,noop_privacy);HOOK(game.lobby_class,"SetReady",1,noop_ready);HOOK(game.lobby_class,"StartShift",0,start_shift);HOOK(game.lobby_class,"Leave",0,leave_direct);
  if(!hook_method(game.crew_class,"SendBytes",5,send_bytes,(void **)&real_send_bytes)||!hook_method(game.crew_class,"ReceiveTransfer",2,receive_transfer,(void **)&real_receive_transfer)||!hook_method(game.crew_class,"ReceiveWorld",2,receive_world,(void **)&real_receive_world))ok=false;
  if(mode==MODE_SERVER){

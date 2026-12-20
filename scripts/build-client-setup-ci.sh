@@ -18,9 +18,9 @@ cp native/*.c native/*.h native/*.S native/*.def .private/native-build/host/
 (cd .private/native-build && x86_64-w64-mingw32-gcc-13-win32 -shared -O2 -Wall -Wextra -Werror \
   -Iinclude -Isrc -Ihost host/*.c host/version_proxy.S host/version.def \
   src/buffer.c src/hook.c src/trampoline.c src/hde/hde64.c \
-  -static-libgcc -lshell32 -luser32 -lgdi32 -Wl,--no-insert-timestamp,--image-base,0x36c8e0000 -o ../../native/out/version.dll)
-# Pin the known 1.1 v2 PE image base so output path does not change the DLL bytes.
-printf '%s  %s\n' 37cc1e38164c87cb645f5e1b8689ff9dc27aafb0f207e95419079923f6f6c61c native/out/version.dll | sha256sum -c -
+  -static-libgcc -lshell32 -luser32 -lgdi32 -Wl,--no-insert-timestamp,--image-base,0x23cc90000 -o ../../native/out/version.dll)
+# Pin the observed 1.1.1 candidate PE image base so output paths cannot change DLL bytes.
+printf '%s  %s\n' 8d6c66a43b376061d556fd66309e27c4a9e1d53cb486c2244b06c32ad7c19c59 native/out/version.dll | sha256sum -c -
 python3 -m unittest discover -s tests -p 'test_client*.py' -v
 python3 scripts/build-client-setup.py
 python3 scripts/test-bootstrap-policy.py

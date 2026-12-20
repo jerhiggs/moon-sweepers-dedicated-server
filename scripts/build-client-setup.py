@@ -15,8 +15,8 @@ PAYLOAD_NAMES = (
     "native/out/version.dll", "THIRD_PARTY_NOTICES.md",
     "LICENSES/MinHook-LICENSE.txt", "CLIENT-SETUP.md",
 )
-ADAPTER_SHA256 = "37cc1e38164c87cb645f5e1b8689ff9dc27aafb0f207e95419079923f6f6c61c"
-PACKAGE_VERSION = "0.2.0-client-preview.1"
+ADAPTER_SHA256 = "8d6c66a43b376061d556fd66309e27c4a9e1d53cb486c2244b06c32ad7c19c59"
+PACKAGE_VERSION = "0.2.1-client-preview.1"
 
 
 def read_regular(path):

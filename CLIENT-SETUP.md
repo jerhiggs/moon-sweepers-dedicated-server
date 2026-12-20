@@ -1,6 +1,6 @@
-# Moon Sweepers Client Setup v0.2.0-client-preview.1
+# Moon Sweepers Client Setup v0.2.1-client-preview.1
 
-**Experimental, unsigned prerelease for Moon Sweepers 1.1. Licensed multiplayer
+**Experimental, unsigned prerelease for Moon Sweepers 1.1.1. Licensed multiplayer
 acceptance has not been completed.** Publication is authorized by this fork's
 operator; that authorization is not a new third-party license. The upstream
 project and its public release/host-to-player DLL distribution remain attributed.
@@ -9,7 +9,7 @@ code or game assets are asserted.
 
 ## Install and join
 
-1. Install your licensed **Moon Sweepers 1.1, Steam build 27483193**, using Steam on
+1. Install your licensed **Moon Sweepers 1.1.1, Steam build 27529147**, using Steam on
    Windows 10/11 x64. Sign in as your normal Windows user. Close the game naturally.
 2. Download `MoonSweepers-Client-Setup.exe` from the matching prerelease at
    <https://github.com/jerhiggs/moon-sweepers-dedicated-server/releases> and compare
@@ -55,12 +55,13 @@ Steam authentication/license bypass is provided.
 
 ## Exact identity and validation boundaries
 
-- GameAssembly SHA256: `900ec63617214d282f0c6d932d75953f6b0a06b4390816268a896054ca6077c7`.
-- Steam build: `27483193`; game version: `1.1`; metadata version: `108`.
-- Embedded adapter SHA256: `37cc1e38164c87cb645f5e1b8689ff9dc27aafb0f207e95419079923f6f6c61c`.
-- The native source includes the 1.1 three-argument `MoonSteamLobby.Create` invoke
-  and typed detour repair. Existing old-build-only belt diagnostics remain disabled
-  on 1.1. Steam tickets, license/password admission and client graphics are preserved.
+- GameAssembly SHA256: `f63f970255436884263318acca7ca5b41fa6257bd6a34f8109fd47131f803d00`.
+- Steam build: `27529147`; game version: `1.1.1`.
+- Embedded adapter SHA256: `8d6c66a43b376061d556fd66309e27c4a9e1d53cb486c2244b06c32ad7c19c59`.
+- The native source retains the three-argument `MoonSteamLobby.Create` invoke
+  and typed detour repair, plus the exact-1.1.1 one-argument `InviteFriends` repair.
+  Existing old-build-only belt diagnostics remain disabled
+  on 1.1/1.1.1. Steam tickets, license/password admission and client graphics are preserved.
 
 `--verify-only` validates embedded hashes, extracts into a protected temporary
 directory, checks the written bytes and removes only its own files without the UI.
@@ -70,9 +71,9 @@ Neither mode starts the game. The eight-member payload is fixed at compile time;
 no script override or fixture bypass is present in the EXE. Installation is offline;
 joining still requires Steam, the game server and the existing HTTPS discovery service.
 
-Packaging/parser checks are not licensed Windows gameplay acceptance. Hosted Windows
-fixtures use inert game identities and external test-only OS shims, never modified
-packaged bytes. They exercise the UI, extraction, transactions, shortcuts and discovery,
-not real Steam admission or multiplayer. No broad gameplay, two-player or soak tests
-were performed for this experimental release. See `CLIENT-RELEASE-1.1.md` in the
-source tree for source provenance and the reproducible build recipe.
+Only basic identity, parser/controller, discovery and packaging checks were requested
+for this update. The full hosted Windows suite was not run for this candidate.
+The retained Windows fixtures use inert game identities and external test-only OS
+shims, never modified packaged bytes; they are not Steam/gameplay proof even when run.
+No broad gameplay, two-player or soak tests were performed. See
+`CLIENT-RELEASE-1.1.1.md` for exact provenance, the build recipe and acceptance limits.

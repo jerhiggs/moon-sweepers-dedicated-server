@@ -1,25 +1,26 @@
 # Moon Sweepers dedicated server for Ubuntu
 
-## Current fork release: Moon Sweepers 1.1 client preview
+## Current fork client preview: Moon Sweepers 1.1.1
 
-**v0.2.0-client-preview.1** targets licensed Moon Sweepers **1.1 / Steam build
-27483193**. Download the self-contained `MoonSweepers-Client-Setup.exe` and
+**v0.2.1-client-preview.1** targets licensed Moon Sweepers **1.1.1 / Steam build
+27529147**. Download the self-contained `MoonSweepers-Client-Setup.exe` and
 `SHA256SUMS` from [this fork's prereleases](https://github.com/jerhiggs/moon-sweepers-dedicated-server/releases).
 The EXE embeds the native adapter, safe installer/launcher scripts and existing
 setup/join UI. Jeremy's automatic discovery profile is retained; no backend redesign
 or manual server-ID entry is required. Read [Client Setup](CLIENT-SETUP.md) for the
-install/join flow and [1.1 provenance](CLIENT-RELEASE-1.1.md) for exact build details.
+install/join flow and [1.1.1 provenance](CLIENT-RELEASE-1.1.1.md) for exact build details.
 
-This is unsigned and experimental. Packaging checks and an isolated fresh-world
-server startup are not proof of licensed client joining or multiplayer. Broad
+This is unsigned and experimental. Basic packaging/discovery checks are not proof
+of Windows execution, licensed client joining or multiplayer. Full Windows CI and broad
 gameplay/soak testing was deliberately deferred. The upstream author is
 [hexonMD](https://github.com/hexonMD/moon-sweepers-dedicated-server); existing notices
 are retained, with no new third-party license asserted.
 
-## Historical upstream server guide (not 1.1 client acceptance)
+## Historical upstream server guide (not 1.1.1 client acceptance)
 
 The guide and tested claims below describe earlier upstream releases. The current
-client preview does not update or publish the historical server importer/image.
+client preview does not publish a server image. Its importer retains exact-hash
+experimental opt-in; the historical guide is not a current deployment recipe.
 
 An unofficial Docker server for Ubuntu on Intel/AMD. The host runs without a GPU,
 uses a genuine anonymous Steam GameServer identity, and keeps the world in a

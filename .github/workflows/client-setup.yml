@@ -1,7 +1,7 @@
 name: Client setup EXE checks
 on:
   push:
-    branches: [main, feat/client-setup-exe, feat/client-1.1-release]
+    branches: [main, feat/client-setup-exe, feat/client-1.1-release, feat/client-1.1.1-27529147]
   workflow_dispatch:
 permissions:
   contents: read
@@ -68,7 +68,7 @@ jobs:
       - name: Upload exact tested self-contained experimental setup
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: moon-sweepers-client-0.2.0-preview.1-${{ github.sha }}
+          name: moon-sweepers-client-0.2.1-preview.1-${{ github.sha }}
           if-no-files-found: error
           include-hidden-files: true
           path: |

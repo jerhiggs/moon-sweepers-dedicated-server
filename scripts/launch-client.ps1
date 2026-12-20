@@ -27,7 +27,7 @@ try {
     Assert-MoonClosed
 
     # GameAssembly.dll SHA-256 of supported builds; keep in sync with container/server/server-import.
-    $supported=@{'14F711A6A3B1B7CD803A03F85CC6C6201C5B546AB9B90329533F5CB8AE2E7F13'='1.0.5 (Steam build 26317497)';'106B28AA7DEEF1054639A5F48C2C3AE9623A309E0E49631D8B5DFA29A6D5B88F'='1.0.6 (Steam build 26682829)';'F76BD4F373CCE1A0CBFD9776AEC62C4CC3F81DB83AA64F4F889023C014744E59'='1.0.7 candidate (Steam build 27085255)';'900ec63617214d282f0c6d932d75953f6b0a06b4390816268a896054ca6077c7'='1.1 candidate (Steam build 27483193)'}
+    $supported=@{'14F711A6A3B1B7CD803A03F85CC6C6201C5B546AB9B90329533F5CB8AE2E7F13'='1.0.5 (Steam build 26317497)';'106B28AA7DEEF1054639A5F48C2C3AE9623A309E0E49631D8B5DFA29A6D5B88F'='1.0.6 (Steam build 26682829)';'F76BD4F373CCE1A0CBFD9776AEC62C4CC3F81DB83AA64F4F889023C014744E59'='1.0.7 candidate (Steam build 27085255)';'900ec63617214d282f0c6d932d75953f6b0a06b4390816268a896054ca6077c7'='1.1 candidate (Steam build 27483193)';'f63f970255436884263318acca7ca5b41fa6257bd6a34f8109fd47131f803d00'='1.1.1 candidate (Steam build 27529147)'}
     if (-not $supported.ContainsKey((Get-FileHash -LiteralPath (Join-Path $gameDirectory 'GameAssembly.dll') -Algorithm SHA256).Hash)) { throw ('This module supports Moon Sweepers '+(($supported.Values | Sort-Object) -join ', ')+'. The installed game differs.') }
     $registered=Get-MoonSteamInstall
     if (-not $gameDirectory.Equals($registered.game,[StringComparison]::OrdinalIgnoreCase)) { throw 'Selected path is not the registered Steam installation. Copied-client launching is refused.' }

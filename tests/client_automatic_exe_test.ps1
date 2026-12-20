@@ -83,7 +83,7 @@ try {
  [IO.File]::WriteAllText((Join-Path $utility 'Microsoft.PowerShell.Utility.psd1'),"@{RootModule='FixtureBoundary.psm1';ModuleVersion='1.0.0';FunctionsToExport=@('ConvertFrom-Json','Get-CimInstance','Get-FileHash','Get-Process');CmdletsToExport=@();AliasesToExport=@()}")
  # Demonstrate boundary discovery in a genuine clean built-in Windows PowerShell.
  $preflight=Join-Path $root 'autoload.ps1'
- [IO.File]::WriteAllText($preflight,('$ErrorActionPreference=''Stop''; Add-Type -AssemblyName System.Windows.Forms; $null=Get-CimInstance Win32_Process -Filter "ProcessId=$PID"; if((Get-FileHash -LiteralPath (Join-Path $env:MOON_FIXTURE_ROOT ''steamapps/common/MoonSweepers/GameAssembly.dll'')).Hash -ne ''900ec63617214d282f0c6d932d75953f6b0a06b4390816268a896054ca6077c7''){throw ''Boundary shim not active''}; Write-Output ''PASS external OS-boundary shim autoload'''))
+ [IO.File]::WriteAllText($preflight,('$ErrorActionPreference=''Stop''; Add-Type -AssemblyName System.Windows.Forms; $null=Get-CimInstance Win32_Process -Filter "ProcessId=$PID"; if((Get-FileHash -LiteralPath (Join-Path $env:MOON_FIXTURE_ROOT ''steamapps/common/MoonSweepers/GameAssembly.dll'')).Hash -ne ''f63f970255436884263318acca7ca5b41fa6257bd6a34f8109fd47131f803d00''){throw ''Boundary shim not active''}; Write-Output ''PASS external OS-boundary shim autoload'''))
  & powershell.exe -NoLogo -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File $preflight
  Check ($LASTEXITCODE -eq 0) 'Clean-process external shim preflight failed'
  $state=Start-LookupFixture $root

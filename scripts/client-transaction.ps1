@@ -177,7 +177,7 @@ function ConvertFrom-MoonLookup([string]$Json,[DateTimeOffset]$Now=[DateTimeOffs
             if ($key -cnotin $keys -or $values.ContainsKey($key)) { throw 'Invalid lookup members.' }
             $values[$key]=$match.Groups['value'].Captures[$i].Value
         }
-        if ($values.schema_version -cne '1' -or $values.ready -cne 'true' -or $values.app_id -cne '"5335510"' -or $values.build_id -cne '"27483193"') { throw 'Invalid lookup identity.' }
+        if ($values.schema_version -cne '1' -or $values.ready -cne 'true' -or $values.app_id -cne '"5335510"' -or $values.build_id -cne '"27529147"') { throw 'Invalid lookup identity.' }
         if ($values.server_id -cnotmatch '\A"[0-9]{17}"\z') { throw 'Invalid server ID token.' }
         $server=$values.server_id.Substring(1,17)
         $id=[uint64]::Parse($server,[Globalization.CultureInfo]::InvariantCulture)
